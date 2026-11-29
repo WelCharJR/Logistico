@@ -12,6 +12,14 @@ import { buildAreaDecor } from "../scene/buildAreaDecor.js";
 import { buildStationModel, createTimelapse } from "../scene/buildStation.js";
 import { stageChangePhases, sweepProgress, timelapsePhases } from "../scene/stageSweep.js";
 import { applyPose, buildWorkers, workerPose } from "../scene/buildWorkers.js";
+import { ORBIT, releaseGoal, trackVelocity, velocityOf } from "../scene/orbitMomentum.js";
+import { easeOut } from "../scene/hoverMotion.js";
+import { INTRO, introDelays, introDropY, introOrder, introRiseY, lift, liftY } from "../scene/liftMotion.js";
+
+// A abertura (áreas sobem, kanbans caem) toca uma vez por carregamento da página: não repete quando
+// a cena é refeita (kanban novo, tamanho do hangar). Marcada no primeiro quadro desenhado, para o
+// StrictMode (que monta e desmonta antes de desenhar) não gastar a abertura.
+let introPlayed = false;
 import { createDayNight } from "../scene/dayNight.js";
 import { createPreview } from "../scene/createPreview.js";
 import { createHoverFx } from "../scene/createHoverFx.js";
@@ -313,6 +321,45 @@ export function useHangarScene({
       scene.add(supply.group);
     };
     showSupply(selectedRef?.current);
+    // Abertura do projeto: plano montado agora, relógio começa no primeiro quadro.
+    let intro = null;
+    if (!introPlayed && !reducedMotion) {
+      const areaRoots = [...drawnById.entries()].filter(([id]) => id.startsWith("area:")).map(([, e]) => e.root);
+      const center = (root) => new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3());
+      const areaItems = introOrder(areaRoots.map((root) => ({ root, c: center(root) })), (a) => a.c.x, (a) => a.c.z);
+      const rackItems = introOrder([...kanbanMeshes.entries()].map(([id, root]) => ({ id, root })), (a) => a.root.position.x, (a) => a.root.position.z);
+      const areaDelays = introDelays(areaItems.length, INTRO.areaStep);
+      const kanbanStart = (areaItems.length ? Math.min(areaDelays[areaDelays.length - 1], 240) : 0) + INTRO.kanbansAfter;
+      const rackDelays = introDelays(rackItems.length, INTRO.kanbanStep).map((d) => d + kanbanStart);
+      intro = { start: null, areas: areaItems.map((a, i) => ({ root: a.root, delay: areaDelays[i] })), racks: rackItems.map((r, i) => ({ ...r, delay: rackDelays[i] })) };
+      intro.areas.forEach((a) => (a.root.position.y = INTRO.riseFrom));
+      intro.racks.forEach((r) => (r.root.visible = false));
+    }
+    const updateIntro = (time) => {
+      if (!intro) return;
+      if (intro.start === null) {
+        introPlayed = true;
+        intro.start = time + 120;
+      }
+      let running = false;
+      for (const a of intro.areas) {
+        const elapsed = time - intro.start - a.delay;
+        a.root.position.y = introRiseY(elapsed);
+        if (elapsed < INTRO.riseMs) running = true;
+      }
+      for (const r of intro.racks) {
+        if (lifts.has(r.id)) continue; // pegou durante a abertura: a mão manda
+        const elapsed = time - intro.start - r.delay;
+        r.root.visible = elapsed >= 0;
+        r.root.position.y = introDropY(elapsed);
+        if (elapsed < INTRO.dropMs) running = true;
+      }
+      if (!running) {
+        intro.areas.forEach((a) => (a.root.position.y = 0));
+        intro.racks.forEach((r) => ((r.root.visible = true), (r.root.position.y = 0)));
+        intro = null;
+      }
+    };
     sceneApiRef.current = {
       showSupply,
       syncDrawn,
@@ -321,7 +368,7 @@ export function useHangarScene({
         kanbans.forEach((k) => {
           const m = kanbanMeshes.get(k.id);
           if (!m || controls.dragging === k.id) return;
-          m.position.set(k.x, 0, k.z);
+          m.position.set(k.x, m.position.y, k.z); // a altura é da animação de pegar/soltar
           m.rotation.y = THREE.MathUtils.degToRad(k.rotation || 0);
         }),
     };
@@ -487,6 +534,8 @@ export function useHangarScene({
       controls.angleGoal = to.angle;
       controls.radiusGoal = to.radius;
     };
+    const lifts = new Map(); // id do kanban -> pegar/soltar em andamento
+    let orbitSamples = []; // últimos movimentos do giro (para o embalo ao soltar)
     const onDown = (e) => {
       if (e.button !== 0) return;
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -502,6 +551,7 @@ export function useHangarScene({
       hoverFx.hover(null, performance.now());
       hoveredSlot = null;
       controls.down = true;
+      orbitSamples = [];
       clickStart = { x: e.clientX, y: e.clientY, bin: null };
       controls.lastX = e.clientX;
       controls.lastY = e.clientY;
@@ -567,6 +617,7 @@ export function useHangarScene({
         const points = [...activePointers.values()];
         const nextDistance = Math.hypot(points[0].x-points[1].x, points[0].y-points[1].y);
         controls.radiusGoal = Math.max(9, Math.min(maxRadius, controls.radiusGoal + (pinchDistance-nextDistance)*0.08));
+        controls.radius = controls.radiusGoal; // pinça segue os dedos 1:1
         pinchDistance = nextDistance;
         return;
       }
@@ -633,10 +684,17 @@ export function useHangarScene({
           const point = snapPoint(hit.x, hit.z);
           m.position.x = point.x;
           m.position.z = point.z;
+          // começou a arrastar de verdade: a estante sobe (um clique sozinho não levanta nada)
+          if (!reducedMotion && lifts.get(controls.dragging)?.kind !== "up") lifts.set(controls.dragging, lift("up", m.position.y, performance.now()));
         }
       } else {
-        controls.angleGoal -= dx * 0.006;
+        // girar e afastar seguem o mouse/dedo 1:1 (sem suavizar); a velocidade fica guardada para o embalo
+        const turn = -dx * 0.006;
+        controls.angleGoal += turn;
         controls.radiusGoal = Math.max(28, Math.min(maxRadius, controls.radiusGoal + dy * 0.08));
+        controls.angle = controls.angleGoal;
+        controls.radius = controls.radiusGoal;
+        orbitSamples = trackVelocity(orbitSamples, turn, performance.now());
       }
     };
     const onUp = (e) => {
@@ -660,6 +718,7 @@ export function useHangarScene({
       if (controls.dragging) {
         const id = controls.dragging,
           m = kanbanMeshes.get(id);
+        if (lifts.get(id)?.kind === "up") lifts.set(id, lift("down", m.position.y, performance.now())); // solta: cai no lugar
         setLayout((prev) => ({
           ...prev,
           kanbans: prev.kanbans.map((k) =>
@@ -668,7 +727,11 @@ export function useHangarScene({
         }));
         controls.dragging = null;
         setNotice("Posição salva neste navegador.");
+      } else if (orbitSamples.length && !reducedMotion) {
+        // soltou girando: continua com a velocidade do gesto e desacelera
+        controls.angleGoal = releaseGoal(controls.angle, velocityOf(orbitSamples, performance.now()));
       }
+      orbitSamples = [];
       controls.down = false;
     };
     const onDoubleClick = (e) => {
@@ -763,14 +826,15 @@ export function useHangarScene({
       if (shown) {
         shown.localToWorld(labelWorldPosition.set(0, 1.0, 0.55)); // acima da caixa, sem cobri-la
         labelSprite.position.copy(labelWorldPosition);
-        const pop = reducedMotion ? 1 : Math.min(1, (time - labelShownAt) / 220);
+        // aparece rápido e quase no tamanho final: troca de caixa sob o mouse é muito frequente
+        const pop = reducedMotion ? 1 : easeOut(Math.min(1, (time - labelShownAt) / 150));
         // Tamanho acompanha a distância: de perto a etiqueta não cobre as caixas vizinhas.
         const near = Math.min(1.25, Math.max(0.42, camera.position.distanceTo(labelWorldPosition) / 22));
-        const s = near * (0.75 + 0.25 * (1 - Math.pow(1 - pop, 3)));
+        const s = near * (0.95 + 0.05 * pop);
         labelSprite.scale.set(3.2 * s, 0.9 * s, 1);
         labelMaterial.opacity = pop;
       }
-      const damping = 1 - Math.exp(-5 * timer.getDelta());
+      const damping = 1 - Math.exp(-ORBIT.damping * timer.getDelta());
       if (controls.flight) {
         const view = flightAt(controls.flight, time);
         controls.target.set(view.x, view.y, view.z);
@@ -782,10 +846,6 @@ export function useHangarScene({
         controls.angle += (controls.angleGoal - controls.angle) * damping;
         controls.radius += (controls.radiusGoal - controls.radius) * damping;
       }
-      slotGroups.forEach((object) => {
-        const scale = object === hoveredSlot ? 1.08 : 1;
-        object.scale.setScalar(object.scale.x + (scale - object.scale.x) * damping);
-      });
       cameraUpdate();
       camera.updateMatrixWorld();
       racks.forEach((g) => g.updateMatrixWorld());
@@ -820,6 +880,13 @@ export function useHangarScene({
       supply?.update(time);
       dayNight.update(Math.min(0.1, timer.getDelta()), dayModeRef?.current || "day");
       updateSweeps(time);
+      updateIntro(time);
+      lifts.forEach((state, id) => {
+        const m = kanbanMeshes.get(id);
+        if (!m) return lifts.delete(id);
+        m.position.y = liftY(state, time);
+        if (state.kind === "down" && m.position.y === 0 && time > state.start) lifts.delete(id);
+      });
       if (workers.size) {
         const t = time / 1000;
         workers.forEach((w) => {
