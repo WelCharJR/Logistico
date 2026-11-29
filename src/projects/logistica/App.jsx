@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./logistica.css";
 import { COLS, KEY, ROWS, pathTypes } from "./constants.js";
 import { emptySlots, loadLayout } from "./data/layout.js";
+import { devDataset } from "./data/worstCase.js";
+import DevDataToggle from "./components/DevDataToggle.jsx";
 import { overviewFor, useHangarScene } from "./hooks/useHangarScene.js";
 import { hallBounds, sanitizeHall } from "./scene/hallSize.js";
 import { AIRCRAFT, AREA_TYPES, clampCenter, fitAreaToStation, moveArea, orientedRect, presetSize, rectPoints, rotateArea, stationObstacle } from "./scene/stationLayout.js";
@@ -27,7 +29,9 @@ import InventoryDrawer from "./components/InventoryDrawer.jsx";
 
 export default function Logistica() {
   const canvas = useRef(null);
-  const [layout, setLayout] = useState(loadLayout);
+  // ?data=worst|empty|one|many (só em desenvolvimento): dados de teste no lugar do layout salvo
+  const [devData] = useState(devDataset);
+  const [layout, setLayout] = useState(() => devData?.layout || loadLayout());
   const [selected, setSelected] = useState(null);
   const [notice, setNotice] = useState("Arraste os kanbans para reorganizar o hangar.");
   const [tool, setTool] = useState("select");
@@ -247,8 +251,9 @@ export default function Logistica() {
   }, [navOpen, destination?.id, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    if (devData) return; // dados de teste nunca sobrescrevem o layout salvo
     localStorage.setItem(KEY, JSON.stringify(layout));
-  }, [layout]);
+  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useHangarScene({
     canvas,
@@ -754,7 +759,7 @@ export default function Logistica() {
           <button className="log-card log-list-pill" onClick={() => setListOpen(true)} title="Abrir a lista de kanbans, áreas e caminhos">
             <List size={16} /> Lista
             <small>
-              {layout.kanbans.length} kanbans · {layout.areas.length} áreas
+              {layout.kanbans.length} {layout.kanbans.length === 1 ? "kanban" : "kanbans"} · {layout.areas.length} {layout.areas.length === 1 ? "área" : "áreas"}
             </small>
           </button>
         )}
@@ -840,6 +845,7 @@ export default function Logistica() {
           onUpdateSlot={updateSlot}
         />
       )}
+      {import.meta.env.DEV && <DevDataToggle current={devData?.key || null} />}
     </div>
   );
 }

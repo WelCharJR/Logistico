@@ -14,7 +14,7 @@ export const emptySlots = () =>
   );
 // Espalha cada item em caixas de até 10 unidades. checkedDaysAgo: dias desde a última conferência
 // (null = nunca conferido); qty 0 cria uma caixa vazia com o material (acabou).
-function makeSlots(items = []) {
+export function makeSlots(items = []) {
   const slots = emptySlots();
   let next = 0;
   items.forEach((item) => {

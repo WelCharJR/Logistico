@@ -1,12 +1,31 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { pathTypes } from "../constants.js";
 import { AIRCRAFT, AREA_TYPES, hasModel, hasStage, sanitizeArea } from "../scene/stationLayout.js";
 import { STATION_STATUS, stationState } from "../data/stationStatus.js";
 
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+const meters = (m) => Number(m).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " m";
+const EMPTY = {
+  kanbans: "Nenhum kanban ainda. Use + Kanban.",
+  areas: "Nenhuma área desenhada. Use a ferramenta Área.",
+  paths: "Nenhum caminho desenhado. Use a ferramenta Caminho.",
+};
+
 // Lista do layout em abas (canto inferior direito). Clicar seleciona e leva a câmera até o item.
 export default function ListCard({ layout, selected, onPick, onClose }) {
   const [tab, setTab] = useState("kanbans");
+  const rowsRef = useRef(null);
+  const [more, setMore] = useState(false); // ainda há linhas abaixo (mostra o degradê)
+  const checkMore = () => {
+    const el = rowsRef.current;
+    if (el) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  };
+  // a linha selecionada (na cena ou na lista) fica sempre visível
+  useEffect(() => {
+    rowsRef.current?.querySelector(".log-row.active")?.scrollIntoView({ block: "nearest" });
+    checkMore();
+  }, [selected, tab, layout]); // eslint-disable-line react-hooks/exhaustive-deps
   const tabs = [
     ["kanbans", "Kanbans", layout.kanbans.length],
     ["areas", "Áreas", layout.areas.length],
@@ -20,7 +39,7 @@ export default function ListCard({ layout, selected, onPick, onClose }) {
       return {
         id: k.id,
         name: k.name,
-        sub: `${used} caixas ocupadas`,
+        sub: plural(used, "caixa ocupada", "caixas ocupadas"),
         pill: pct + "%",
         tone: pct >= 75 ? "high" : pct > 0 ? "mid" : "low",
         bar: pct,
@@ -44,7 +63,7 @@ export default function ListCard({ layout, selected, onPick, onClose }) {
     rows = layout.paths.map((p) => ({
       id: p.id,
       name: p.name,
-      sub: `${pathTypes[p.type]?.label || "Rota logística"} · ${p.width} m`,
+      sub: `${pathTypes[p.type]?.label || "Rota logística"} · ${meters(p.width)}`,
       pill: p.type === "pedestrian" ? "Pessoas" : "Logística",
       tone: p.type === "pedestrian" ? "road" : "route",
     }));
@@ -63,13 +82,13 @@ export default function ListCard({ layout, selected, onPick, onClose }) {
           </button>
         )}
       </div>
-      <div className="log-rows">
+      <div className="log-rows" ref={rowsRef} onScroll={checkMore} data-more={more || undefined}>
         {rows.length ? (
           rows.map((r) => (
-            <button key={r.id} className={"log-row" + (selected === r.id ? " active" : "")} onClick={() => onPick(r.id)}>
+            <button key={r.id} className={"log-row" + (selected === r.id ? " active" : "")} onClick={() => onPick(r.id)} title={(r.name?.trim() || "Sem nome") + "\n" + r.sub}>
               <span className="log-row-id">{r.id}</span>
               <span className="log-row-main">
-                <b>{r.name}</b>
+                {r.name?.trim() ? <b>{r.name}</b> : <b className="log-unnamed">Sem nome</b>}
                 <small>{r.sub}</small>
               </span>
               {r.bar !== undefined && (
@@ -82,7 +101,7 @@ export default function ListCard({ layout, selected, onPick, onClose }) {
             </button>
           ))
         ) : (
-          <p className="log-empty">{tab === "areas" ? "Nenhuma área desenhada. Use a ferramenta Área." : "Nenhum caminho desenhado. Use a ferramenta Caminho."}</p>
+          <p className="log-empty">{EMPTY[tab]}</p>
         )}
       </div>
     </section>

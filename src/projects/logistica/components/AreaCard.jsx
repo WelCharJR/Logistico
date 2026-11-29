@@ -57,7 +57,7 @@ export default function AreaCard({ area: rawArea, kanbans, viewOnly, onClose, on
           {viewOnly ? (
             <h3>{a.name}</h3>
           ) : (
-            <input className="log-title-input" value={a.name} onChange={(e) => onUpdate(a.id, { name: e.target.value })} aria-label="Nome da área" />
+            <input className="log-title-input" maxLength={80} value={a.name} onChange={(e) => onUpdate(a.id, { name: e.target.value })} aria-label="Nome da área" />
           )}
         </div>
         <button className="log-close" onClick={onClose} aria-label="Fechar detalhes">

@@ -55,7 +55,7 @@ export default function DetailCard({
             {viewOnly ? (
               <h3>{kanban.name}</h3>
             ) : (
-              <input className="log-title-input" value={kanban.name} onChange={(e) => onRenameKanban(kanban.id, e.target.value)} aria-label="Nome do kanban" />
+              <input className="log-title-input" maxLength={80} value={kanban.name} onChange={(e) => onRenameKanban(kanban.id, e.target.value)} aria-label="Nome do kanban" />
             )}
           </div>
           <button className="log-close" onClick={onClose} aria-label="Fechar detalhes">
