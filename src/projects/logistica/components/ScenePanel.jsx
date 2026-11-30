@@ -1,4 +1,4 @@
-import { Check, Home, Magnet, Minus, MousePointer2, Plus, Spline, Square, X } from "lucide-react";
+import { Check, Home, Magnet, Minus, MousePointer2, Plus, Redo2, Spline, Square, Undo2, X } from "lucide-react";
 
 // Área da cena: canvas 3D, barra de ferramentas de desenho, controles de câmera e cursor.
 export default function ScenePanel({
@@ -18,6 +18,10 @@ export default function ScenePanel({
   onZoom,
   onResetView,
   showKeyHelp = false,
+  onUndo = () => {},
+  onRedo = () => {},
+  canUndo = false,
+  canRedo = false,
 }) {
   const drawing = !viewOnly && tool !== "select";
   return (
@@ -43,6 +47,15 @@ export default function ScenePanel({
             <button className={snapToGrid ? "active soft" : ""} onClick={onToggleSnap} aria-pressed={snapToGrid} title={snapToGrid ? "Malha de 1 m ligada" : "Malha de 1 m desligada"}>
               <Magnet size={18} />
               <span>Malha 1 m</span>
+            </button>
+            <i className="log-rail-sep" />
+            <button onClick={onUndo} disabled={!canUndo} aria-label="Desfazer" title="Desfazer (Ctrl+Z)">
+              <Undo2 size={18} />
+              <span>Desfazer · Ctrl+Z</span>
+            </button>
+            <button onClick={onRedo} disabled={!canRedo} aria-label="Refazer" title="Refazer (Ctrl+Y)">
+              <Redo2 size={18} />
+              <span>Refazer · Ctrl+Y</span>
             </button>
           </>
         )}

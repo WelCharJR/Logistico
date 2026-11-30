@@ -14,6 +14,9 @@ import { stageChangePhases, sweepProgress, timelapsePhases } from "../scene/stag
 import { applyPose, buildWorkers, workerPose } from "../scene/buildWorkers.js";
 import { ORBIT, releaseGoal, trackVelocity, velocityOf } from "../scene/orbitMomentum.js";
 import { easeOut } from "../scene/hoverMotion.js";
+import { alignTo, collisionAt } from "../scene/placement.js";
+import { createDragFx } from "../scene/buildDragFx.js";
+import { SUPPLY_COLORS } from "../scene/buildSupply.js";
 import { INTRO, introDelays, introDropY, introOrder, introRiseY, lift, liftY } from "../scene/liftMotion.js";
 
 // A abertura (áreas sobem, kanbans caem) toca uma vez por carregamento da página: não repete quando
@@ -57,7 +60,7 @@ export function useHangarScene({
   refs,
   setters,
 }) {
-  const { toolRef, draftRef, pathTypeRef, snapRef, layerRefs, clearPreviewRef, zoomRef, focusRef, viewRef, viewOnlyRef, marksRef, openSlotRef, navRef, selectedRef, presetRef, dayModeRef, timelapseRef } =
+  const { toolRef, draftRef, pathTypeRef, snapRef, layerRefs, clearPreviewRef, zoomRef, focusRef, viewRef, viewOnlyRef, marksRef, openSlotRef, navRef, selectedRef, presetRef, dayModeRef, timelapseRef, xrayRef } =
     refs;
   const {
     setLayout,
@@ -173,6 +176,7 @@ export function useHangarScene({
       scene.add(group);
       kanbanMeshes.set(k.id, group);
     });
+    const dragFx = createDragFx(scene);
     // Áreas e caminhos: cada um é refeito só quando os próprios dados mudam.
     // Área = piso colorido + faixa zebrada/nome/andon + estação (gabarito e peça), num grupo só:
     // clicar em qualquer parte seleciona a área.
@@ -368,8 +372,9 @@ export function useHangarScene({
         kanbans.forEach((k) => {
           const m = kanbanMeshes.get(k.id);
           if (!m || controls.dragging === k.id) return;
-          m.position.set(k.x, m.position.y, k.z); // a altura é da animação de pegar/soltar
           m.rotation.y = THREE.MathUtils.degToRad(k.rotation || 0);
+          if (lifts.get(k.id)?.slide) return; // voltando deslizando: a animação termina no lugar salvo
+          m.position.set(k.x, m.position.y, k.z); // a altura é da animação de pegar/soltar
         }),
     };
     // Telas em pé (celular) precisam de mais distância para caber o galpão.
@@ -596,6 +601,8 @@ export function useHangarScene({
           o = o.parent;
         }
         controls.dragging = viewOnlyRef.current || o.userData.kind ? null : o.userData.id;
+        controls.lastValid = controls.dragging ? { x: o.position.x, z: o.position.z } : null;
+        controls.blocked = null;
         // Área já selecionada: arrastar move a área (a primeira vez só seleciona, para não atrapalhar a câmera).
         if (!viewOnlyRef.current && o.userData.kind === "area" && selectedRef?.current === o.userData.id && raycaster.ray.intersectPlane(plane, hit)) {
           controls.draggingArea = { id: o.userData.id, root: o, start: snapPoint(hit.x, hit.z), dx: 0, dz: 0 };
@@ -681,9 +688,18 @@ export function useHangarScene({
         raycaster.setFromCamera(pointer, camera);
         if (raycaster.ray.intersectPlane(plane, hit)) {
           const m = kanbanMeshes.get(controls.dragging);
-          const point = snapPoint(hit.x, hit.z);
+          const id = controls.dragging;
+          const current = layoutRef.current;
+          const others = current.kanbans.filter((k) => k.id !== id);
+          const point = alignTo(snapPoint(hit.x, hit.z), others);
           m.position.x = point.x;
           m.position.z = point.z;
+          // cabe aqui? (outro kanban, estação ou caminho)
+          const rotation = current.kanbans.find((k) => k.id === id)?.rotation || 0;
+          const blocked = collisionAt({ id, x: point.x, z: point.z, rotation }, current);
+          if (!blocked) controls.lastValid = { x: point.x, z: point.z };
+          controls.blocked = blocked;
+          dragFx.show(point, rotation, blocked, point.guides);
           // começou a arrastar de verdade: a estante sobe (um clique sozinho não levanta nada)
           if (!reducedMotion && lifts.get(controls.dragging)?.kind !== "up") lifts.set(controls.dragging, lift("up", m.position.y, performance.now()));
         }
@@ -718,15 +734,28 @@ export function useHangarScene({
       if (controls.dragging) {
         const id = controls.dragging,
           m = kanbanMeshes.get(id);
-        if (lifts.get(id)?.kind === "up") lifts.set(id, lift("down", m.position.y, performance.now())); // solta: cai no lugar
+        dragFx.hide();
+        // não cabe onde soltou: volta deslizando para o último lugar livre
+        const back = controls.blocked && controls.lastValid;
+        const slide = back ? { from: { x: m.position.x, z: m.position.z }, to: { ...controls.lastValid } } : null;
+        if (back) {
+          const names = { kanban: "em cima do", area: "dentro da estação", path: "bloqueando o caminho" };
+          setNotice(`Não cabe ali (${names[controls.blocked.kind]} ${controls.blocked.id}). Voltou para o último lugar livre.`);
+          m.position.x = controls.lastValid.x;
+          m.position.z = controls.lastValid.z;
+        }
+        if (lifts.get(id)?.kind === "up" || slide) lifts.set(id, { ...lift("down", m.position.y, performance.now()), slide }); // solta: cai no lugar
+        const final = { x: m.position.x, z: m.position.z }; // guardado agora: a animação mexe na posição depois
+        controls.blocked = null;
+        controls.lastValid = null;
         setLayout((prev) => ({
           ...prev,
           kanbans: prev.kanbans.map((k) =>
-            k.id === id ? { ...k, x: m.position.x, z: m.position.z } : k,
+            k.id === id ? { ...k, x: final.x, z: final.z } : k,
           ),
         }));
         controls.dragging = null;
-        setNotice("Posição salva neste navegador.");
+        if (!back) setNotice("Posição salva neste navegador.");
       } else if (orbitSamples.length && !reducedMotion) {
         // soltou girando: continua com a velocidade do gesto e desacelera
         controls.angleGoal = releaseGoal(controls.angle, velocityOf(orbitSamples, performance.now()));
@@ -782,6 +811,36 @@ export function useHangarScene({
     // ou o ponto que a câmera mira quando está perto) ficam translúcidas.
     const racks = [...kanbanMeshes.values()];
     const focusPoint = new THREE.Vector3();
+    // Raio-X: as caixas com o material buscado ganham um brilho na cor da situação.
+    const glowMats = {};
+    const glowMat = (status) =>
+      (glowMats[status] ??= new THREE.MeshBasicMaterial({ color: SUPPLY_COLORS[status] || SUPPLY_COLORS.unknown, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    const glowGeo = new THREE.BoxGeometry(1, 1, 1);
+    let glowKey = "";
+    const glows = [];
+    const syncGlows = () => {
+      const xray = xrayRef?.current;
+      const key = xray?.key || "";
+      if (key === glowKey) return;
+      glowKey = key;
+      glows.splice(0).forEach((g) => g.parent?.remove(g));
+      if (!xray) return;
+      for (const bin of slotGroups) {
+        const status = xray.slots.get(bin.userData.kanbanId + "|" + bin.userData.slotId);
+        const crate = bin.userData.crate;
+        if (!status || !crate) continue;
+        crate.geometry.computeBoundingBox();
+        const box3 = crate.geometry.boundingBox;
+        const glow = new THREE.Mesh(glowGeo, glowMat(status));
+        box3.getCenter(glow.position).applyMatrix4(crate.matrix);
+        box3.getSize(glow.scale).addScalar(0.08);
+        glow.quaternion.copy(crate.quaternion);
+        glow.renderOrder = 3;
+        glow.layers.set(CONTENTS_LAYER);
+        bin.add(glow);
+        glows.push(glow);
+      }
+    };
     const updateOcclusion = (damping) => {
       const targets = [...(marksRef?.current || [])].map((id) => kanbanMeshes.get(id)).filter(Boolean);
       // Durante um voo, o ponto mirado passa por trás da estante de destino: usa o destino final,
@@ -795,9 +854,12 @@ export function useHangarScene({
       const keep = near ? ownersOf(focusPoint, racks) : new Set();
       if (selectedRef?.current) keep.add(selectedRef.current);
       const hidden = targets.length ? findOccluders(camera.position, targets, racks, keep) : new Set();
+      const xray = xrayRef?.current;
       racks.forEach((g) => {
         if (g.userData.id === controls.dragging) hidden.delete(g.userData.id);
-        g.userData.fadeGoal = hidden.has(g.userData.id) ? 0.16 : 1;
+        // raio-X da busca: estantes sem o material ficam translúcidas (menos a selecionada)
+        const ghost = xray && !xray.kanbans.has(g.userData.id) && g.userData.id !== selectedRef?.current && g.userData.id !== controls.dragging;
+        g.userData.fadeGoal = ghost ? 0.12 : hidden.has(g.userData.id) ? 0.16 : 1;
         const current = g.userData.fade ?? 1;
         if (current === g.userData.fadeGoal && !g.userData.fadeDirty) return;
         g.userData.fadeDirty = false;
@@ -849,6 +911,11 @@ export function useHangarScene({
       cameraUpdate();
       camera.updateMatrixWorld();
       racks.forEach((g) => g.updateMatrixWorld());
+      syncGlows();
+      if (glows.length) {
+        const pulse = reducedMotion ? 0.45 : 0.32 + 0.18 * (0.5 + 0.5 * Math.sin(time / 260));
+        Object.values(glowMats).forEach((m) => (m.opacity = pulse));
+      }
       updateOcclusion(damping);
       pins.update(time, marksRef?.current || noMarks, camera);
       const nav = navRef?.current;
@@ -885,6 +952,11 @@ export function useHangarScene({
         const m = kanbanMeshes.get(id);
         if (!m) return lifts.delete(id);
         m.position.y = liftY(state, time);
+        if (state.slide) {
+          const t = easeOut(Math.min(1, (time - state.start) / 220));
+          m.position.x = state.slide.from.x + (state.slide.to.x - state.slide.from.x) * t;
+          m.position.z = state.slide.from.z + (state.slide.to.z - state.slide.from.z) * t;
+        }
         if (state.kind === "down" && m.position.y === 0 && time > state.start) lifts.delete(id);
       });
       if (workers.size) {
@@ -929,6 +1001,9 @@ export function useHangarScene({
       if (supply) supply.dispose();
       [...sweeps.keys()].forEach((id) => endSweep(id, false));
       dayNight.dispose();
+      dragFx.dispose();
+      glowGeo.dispose();
+      Object.values(glowMats).forEach((m) => m.dispose());
       racks.forEach((g) => {
         setRackOpacity(g, 1);
         disposeFadeClones(g);

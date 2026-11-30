@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, Check, ChevronDown, CircleCheck, CircleHelp, Eye, Grid3x3, Layers, Moon, Navigation, Package, PackageCheck, PackageX, Plus, Ruler, Search, SlidersHorizontal, Sun, SunMoon, TriangleAlert, X } from "lucide-react";
+import { Boxes, Check, ChevronDown, Clock, Star, CircleCheck, CircleHelp, Eye, Grid3x3, Layers, Moon, Navigation, Package, PackageCheck, PackageX, Plus, Ruler, Search, SlidersHorizontal, Sun, SunMoon, TriangleAlert, X } from "lucide-react";
 
 const DAY = {
   day: { icon: Sun, label: "Dia" },
@@ -66,7 +66,11 @@ export default function TopBar({
   kpiPanel = null,
   helpOpen = false,
   onToggleHelp = () => {},
+  recent = [],
+  favs = [],
+  onToggleFav = () => {},
 }) {
+  const fav = favs.includes(query.trim().toUpperCase());
   const [kpiOpen, setKpiOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const kpiRef = useDismiss(kpiOpen, () => setKpiOpen(false));
@@ -105,15 +109,53 @@ export default function TopBar({
           id="log-search-input"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && onQuery("")}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onQuery("");
+            // Enter: vai direto para o primeiro resultado
+            if (e.key === "Enter" && searchGroups[0]) onPickResult(searchGroups[0].kanban, searchGroups[0].slot);
+          }}
           placeholder="Buscar material por código ou descrição…"
           aria-label="Localizar material"
           autoComplete="off"
         />
+        {query.trim().length > 1 && (
+          <button
+            className={"log-search-fav" + (fav ? " on" : "")}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onToggleFav(query)}
+            aria-pressed={fav}
+            aria-label={fav ? "Tirar dos favoritos" : "Favoritar esta busca"}
+            title={fav ? "Tirar dos favoritos" : "Favoritar esta busca"}
+          >
+            <Star size={14} />
+          </button>
+        )}
         {query && (
           <button className="log-search-clear" onClick={() => onQuery("")} aria-label="Limpar busca">
             <X size={14} />
           </button>
+        )}
+        {!query.trim() && (favs.length > 0 || recent.length > 0) && (
+          <div className="log-search-results log-search-memory">
+            {favs.length > 0 && (
+              <>
+                <span className="log-eyebrow">Favoritos</span>
+                <div className="log-chips">
+                  {favs.map((f) => (
+                    <button key={f} className="log-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => onQuery(f)}>
+                      <Star size={12} className="log-chip-star" /> {f}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {recent.length > 0 && <span className="log-eyebrow">Buscas recentes</span>}
+            {recent.map((r) => (
+              <button key={r} className="log-recent" onMouseDown={(e) => e.preventDefault()} onClick={() => onQuery(r)}>
+                <Clock size={14} /> <span>{r}</span>
+              </button>
+            ))}
+          </div>
         )}
         {query.trim() && (
           <div className="log-search-results">

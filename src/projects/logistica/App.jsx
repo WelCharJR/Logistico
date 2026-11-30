@@ -3,6 +3,9 @@ import "./logistica.css";
 import { COLS, KEY, ROWS, pathTypes } from "./constants.js";
 import { emptySlots, loadLayout } from "./data/layout.js";
 import { devDataset } from "./data/worstCase.js";
+import { collisionAt } from "./scene/placement.js";
+import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory } from "./data/history.js";
+import { loadMemory, pushRecent, saveMemory, toggleFav } from "./data/searchMemory.js";
 import DevDataToggle from "./components/DevDataToggle.jsx";
 import { overviewFor, useHangarScene } from "./hooks/useHangarScene.js";
 import { hallBounds, sanitizeHall } from "./scene/hallSize.js";
@@ -11,7 +14,7 @@ import AreaPresetCard from "./components/AreaPresetCard.jsx";
 import { stationDefaults, stationState, STATION_STATUS } from "./data/stationStatus.js";
 import { ROUTE, buildGrid, rankKanbans, routeSteps } from "./scene/route.js";
 import NavCard from "./components/NavCard.jsx";
-import { STATUS, alertBadge, demoStock, groupResults, stockAlerts } from "./data/stock.js";
+import { STATUS, alertBadge, demoStock, groupResults, stockAlerts, slotStatus } from "./data/stock.js";
 import { List } from "lucide-react";
 import { demoHangar } from "./data/demoContents.js";
 import { demoAreas } from "./data/demoAreas.js";
@@ -115,6 +118,16 @@ export default function Logistica() {
   // Pinos no 3D: kanban selecionado + kanbans com resultado da busca.
   selectedRef.current = selected;
   marksRef.current = new Set([selected, ...searchResults.map((r) => r.kanban.id)].filter((id) => layout.kanbans.some((k) => k.id === id)));
+  // Raio-X da busca: kanbans e caixas com o material (a cena deixa o resto translúcido).
+  const xrayKey = searchResults.map((r) => r.kanban.id + "|" + r.slot.id + ":" + slotStatus(r.slot).status).sort().join(",");
+  const xrayRef = useRef(null);
+  if ((xrayRef.current?.key || "") !== xrayKey)
+    xrayRef.current = xrayKey
+      ? { key: xrayKey, kanbans: new Set(searchResults.map((r) => r.kanban.id)), slots: new Map(searchResults.map((r) => [r.kanban.id + "|" + r.slot.id, slotStatus(r.slot).status])) }
+      : null;
+  // Buscas recentes e favoritos (no navegador).
+  const [searchMemory, setSearchMemory] = useState(loadMemory);
+  useEffect(() => saveMemory(searchMemory), [searchMemory]);
   const kanbanPositions = layout.kanbans.map(({ id, x, z, rotation }) => id + ":" + x + ":" + z + ":" + (rotation || 0)).join("|");
 
   // ---------- GPS (demonstração) ----------
@@ -250,6 +263,37 @@ export default function Logistica() {
     else fitRoute(destination.points);
   }, [navOpen, destination?.id, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---------- desfazer / refazer ----------
+  // Toda mudança do layout entra no histórico (mudanças seguidas e rápidas viram um passo só).
+  const historyRef = useRef(emptyHistory());
+  const [, bumpHistory] = useState(0);
+  const prevLayoutRef = useRef(layout);
+  const skipHistoryRef = useRef(false);
+  const layoutNowRef = useRef(layout);
+  layoutNowRef.current = layout;
+  useEffect(() => {
+    const prev = prevLayoutRef.current;
+    prevLayoutRef.current = layout;
+    if (prev === layout) return;
+    if (skipHistoryRef.current) {
+      skipHistoryRef.current = false;
+      return;
+    }
+    historyRef.current = recordHistory(historyRef.current, prev, Date.now());
+    bumpHistory((n) => n + 1);
+  }, [layout]);
+  const stepHistory = (direction) => {
+    const result = (direction < 0 ? undoHistory : redoHistory)(historyRef.current, layoutNowRef.current);
+    if (!result) return setNotice(direction < 0 ? "Nada para desfazer." : "Nada para refazer.");
+    historyRef.current = result.history;
+    skipHistoryRef.current = true;
+    setLayout(result.layout);
+    bumpHistory((n) => n + 1);
+    setNotice(direction < 0 ? "Desfeito (Ctrl+Y refaz)." : "Refeito.");
+  };
+  const stepHistoryRef = useRef(stepHistory);
+  stepHistoryRef.current = stepHistory;
+
   useEffect(() => {
     if (devData) return; // dados de teste nunca sobrescrevem o layout salvo
     localStorage.setItem(KEY, JSON.stringify(layout));
@@ -280,6 +324,7 @@ export default function Logistica() {
       presetRef,
       dayModeRef,
       timelapseRef,
+      xrayRef,
     },
     setters: {
       setLayout,
@@ -558,6 +603,15 @@ export default function Logistica() {
 
   useEffect(() => {
     const onKeyDown = (event) => {
+      const typing = event.target instanceof HTMLElement && (event.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName));
+      // Ctrl+Z desfaz, Ctrl+Shift+Z / Ctrl+Y refaz (nos campos de texto fica o desfazer do próprio campo)
+      const mod = event.ctrlKey || event.metaKey;
+      const k = event.key.toLowerCase();
+      if (mod && !typing && !viewOnly && (k === "z" || k === "y")) {
+        event.preventDefault();
+        stepHistoryRef.current(k === "y" || event.shiftKey ? 1 : -1);
+        return;
+      }
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || /INPUT|TEXTAREA|SELECT|BUTTON/.test(event.target.tagName))) return;
       if (viewOnly || event.altKey || event.ctrlKey || event.metaKey) return;
       const key = event.key.toLowerCase();
@@ -600,6 +654,12 @@ export default function Logistica() {
       const move = moves[key];
       if (!move) return;
       event.preventDefault();
+      // não deixa o teclado pôr o kanban em cima de outro, de uma estação ou de um caminho
+      const blocked = collisionAt({ ...kanban, x: kanban.x + move[0], z: kanban.z + move[1] }, layout);
+      if (blocked) {
+        const names = { kanban: "em cima do", area: "dentro da estação", path: "bloqueando o caminho" };
+        return setNotice(`Não cabe ali (${names[blocked.kind]} ${blocked.id}).`);
+      }
       setLayout((previous) => ({
         ...previous,
         kanbans: previous.kanbans.map((item) =>
@@ -610,7 +670,7 @@ export default function Logistica() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [layout.kanbans, rotateKanban, selected, setNotice, tool, viewOnly]);
+  }, [layout, rotateKanban, selected, setNotice, tool, viewOnly]);
 
   useEffect(() => {
     if (focusedSlotId)
@@ -651,6 +711,7 @@ export default function Logistica() {
   };
   const pickResult = (kanban, slot) => {
     document.activeElement?.blur?.();
+    if (query.trim()) setSearchMemory((m) => ({ ...m, recent: pushRecent(m.recent, query) }));
     // Voa até a estante e abre a caixa no 3D; a janela do kanban fica no botão "Ampliar e ver caixas".
     setSelected(kanban.id);
     setSelectedSlotId(slot.id);
@@ -689,6 +750,9 @@ export default function Logistica() {
         searchResults={searchResults}
         searchGroups={searchGroups}
         onPickResult={pickResult}
+        recent={searchMemory.recent}
+        favs={searchMemory.favs}
+        onToggleFav={(code) => setSearchMemory((m) => ({ ...m, favs: toggleFav(m.favs, code) }))}
         notice={notice}
         viewOnly={viewOnly}
         onToggleViewOnly={toggleViewOnly}
@@ -729,6 +793,10 @@ export default function Logistica() {
         onZoom={(amount) => zoomRef.current(amount)}
         onResetView={() => resetView()}
         showKeyHelp={!viewOnly && !!selected && tool === "select"}
+        onUndo={() => stepHistory(-1)}
+        onRedo={() => stepHistory(1)}
+        canUndo={historyRef.current.past.length > 0}
+        canRedo={historyRef.current.future.length > 0}
       />
       <div className="log-cards">
         <DetailCard
