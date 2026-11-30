@@ -16,6 +16,7 @@ import { ORBIT, releaseGoal, trackVelocity, velocityOf } from "../scene/orbitMom
 import { easeOut } from "../scene/hoverMotion.js";
 import { alignTo, collisionAt } from "../scene/placement.js";
 import { createDragFx } from "../scene/buildDragFx.js";
+import { applyLod, lodState } from "../scene/rackLod.js";
 import { SUPPLY_COLORS } from "../scene/buildSupply.js";
 import { INTRO, introDelays, introDropY, introOrder, introRiseY, lift, liftY } from "../scene/liftMotion.js";
 
@@ -427,7 +428,12 @@ export function useHangarScene({
     cameraUpdate();
     // Estantes esmaecidas (na frente do que se quer ver) não recebem cliques nem hover:
     // o clique passa para a estante de trás.
-    const pickableRacks = () => [...kanbanMeshes.values()].filter((g) => (g.userData.fadeGoal ?? 1) === 1);
+    // O que pode ser clicado: estante de perto inteira; de longe só a estrutura e a versão fundida
+    // (as caixas escondidas não entram no raio do mouse, que fica bem mais leve com muitos kanbans).
+    const pickableRacks = () =>
+      [...kanbanMeshes.values()]
+        .filter((g) => (g.userData.fadeGoal ?? 1) === 1)
+        .flatMap((g) => (g.userData.lod?.near === false ? g.children.filter((c) => c !== g.userData.bins) : [g]));
     const snapPoint = (x, z) =>
       snapRef.current
         ? { x: Math.round(x), z: Math.round(z) }
@@ -816,6 +822,7 @@ export function useHangarScene({
     const glowMat = (status) =>
       (glowMats[status] ??= new THREE.MeshBasicMaterial({ color: SUPPLY_COLORS[status] || SUPPLY_COLORS.unknown, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     const glowGeo = new THREE.BoxGeometry(1, 1, 1);
+    const lodPoint = new THREE.Vector3();
     let glowKey = "";
     const glows = [];
     const syncGlows = () => {
@@ -832,12 +839,15 @@ export function useHangarScene({
         crate.geometry.computeBoundingBox();
         const box3 = crate.geometry.boundingBox;
         const glow = new THREE.Mesh(glowGeo, glowMat(status));
-        box3.getCenter(glow.position).applyMatrix4(crate.matrix);
-        box3.getSize(glow.scale).addScalar(0.08);
-        glow.quaternion.copy(crate.quaternion);
+        // preso à estante (visível de perto e de longe), seguindo a caixa quando ela é puxada
+        const local = new THREE.Matrix4().compose(box3.getCenter(new THREE.Vector3()), new THREE.Quaternion(), box3.getSize(new THREE.Vector3()).addScalar(0.08));
+        glow.userData.local = crate.matrix.clone().multiply(local);
+        glow.userData.bin = bin;
+        glow.matrixAutoUpdate = false;
         glow.renderOrder = 3;
         glow.layers.set(CONTENTS_LAYER);
-        bin.add(glow);
+        const rack = kanbanMeshes.get(bin.userData.kanbanId);
+        (rack || bin).add(glow);
         glows.push(glow);
       }
     };
@@ -911,7 +921,21 @@ export function useHangarScene({
       cameraUpdate();
       camera.updateMatrixWorld();
       racks.forEach((g) => g.updateMatrixWorld());
+      // nível de detalhe: estantes longe da câmera viram a versão fundida (sem as peças de dentro)
+      racks.forEach((g) => {
+        const d = camera.position.distanceTo(lodPoint.set(g.position.x, 2, g.position.z));
+        const next = lodState(g.userData.lod, d);
+        const prev = g.userData.lod;
+        if (!prev || prev.near !== next.near || prev.contents !== next.contents) applyLod(g, next);
+      });
       syncGlows();
+      glows.forEach((g) => {
+        const home = g.userData.bin.userData.home;
+        // perto: segue a caixa; longe: fica na posição de casa (a caixa está escondida)
+        const bin = g.userData.bin;
+        if (bin.parent?.visible === false && home) g.matrix.makeTranslation(home.x, home.y, home.z).multiply(new THREE.Matrix4().makeRotationY(bin.rotation.y)).multiply(g.userData.local);
+        else g.matrix.multiplyMatrices(bin.matrix, g.userData.local);
+      });
       if (glows.length) {
         const pulse = reducedMotion ? 0.45 : 0.32 + 0.18 * (0.5 + 0.5 * Math.sin(time / 260));
         Object.values(glowMats).forEach((m) => (m.opacity = pulse));
@@ -976,6 +1000,8 @@ export function useHangarScene({
       renderer.render(scene, camera);
     };
     renderer.setAnimationLoop(draw);
+    // Só em desenvolvimento: números do renderizador para medir desempenho (window.__hangar).
+    if (import.meta.env?.DEV) window.__hangar = { renderer, scene, camera, stats: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }) };
     const resize = () => {
       camera.aspect = host.clientWidth / host.clientHeight;
       camera.updateProjectionMatrix();
