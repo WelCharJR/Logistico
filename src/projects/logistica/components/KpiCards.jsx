@@ -1,5 +1,5 @@
 import { Boxes, Gauge, LayoutGrid, Package, TriangleAlert } from "lucide-react";
-import { stockAlerts } from "../data/stock.js";
+import { stockAlertsCached } from "../data/stock.js";
 
 // Indicadores do hangar calculados a partir do layout salvo.
 export default function KpiCards({ layout, panel = false }) {
@@ -16,7 +16,7 @@ export default function KpiCards({ layout, panel = false }) {
     { icon: LayoutGrid, label: "Kanbans", value: layout.kanbans.length, sub: `${layout.areas.length} áreas · ${layout.paths.length} caminhos` },
   ];
   // Alertas por caixa: acabando + acabou; "sem conferência" = ninguém confere há mais de 30 dias.
-  const alerts = stockAlerts(layout.kanbans);
+  const alerts = stockAlertsCached(layout.kanbans);
   cards.push({
     icon: TriangleAlert,
     label: "Alertas de estoque",

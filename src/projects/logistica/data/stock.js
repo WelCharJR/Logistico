@@ -92,6 +92,20 @@ export function countStatus(items, pick = (i) => i.stock.status) {
   return counts;
 }
 
+// Alertas do hangar com memória por kanban: digitar num kanban só recalcula aquele (os outros
+// continuam sendo o mesmo objeto). A memória vale por uma hora, porque "sem informação" depende
+// de quanto tempo passou desde a conferência.
+const alertsMemo = new WeakMap();
+export function stockAlertsCached(kanbans, now = Date.now()) {
+  const total = { full: 0, ok: 0, low: 0, out: 0, unknown: 0 };
+  for (const k of kanbans) {
+    let hit = alertsMemo.get(k);
+    if (!hit || now - hit.at > 3600000) alertsMemo.set(k, (hit = { at: now, counts: stockAlerts([k], now) }));
+    for (const key in total) total[key] += hit.counts[key];
+  }
+  return total;
+}
+
 // Alertas do hangar inteiro, por caixa.
 export function stockAlerts(kanbans, now = Date.now()) {
   const states = kanbans.flatMap((k) => (k.slots || []).map((s) => slotStatus(s, now))).filter((s) => s.status !== "empty");

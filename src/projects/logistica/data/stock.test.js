@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { STOCK, checkedText, countStatus, daysSince, demoStock, groupResults, kanbanStock, minOf, slotStatus, stockAlerts, alertBadge } from "./stock.js";
+import { STOCK, checkedText, countStatus, daysSince, demoStock, groupResults, kanbanStock, minOf, slotStatus, stockAlerts, alertBadge, stockAlertsCached } from "./stock.js";
 
 const NOW = Date.parse("2026-11-26T12:00:00Z");
 const ago = (days) => new Date(NOW - days * 86400000).toISOString();
@@ -97,4 +97,18 @@ test("selo de alertas da barra: cor pela pior situação, texto curto", () => {
   assert.deepEqual(alertBadge({ low: 0, out: 0, unknown: 2 }), { label: "2 sem conferência", tone: "gray" });
   assert.deepEqual(alertBadge({ low: 0, out: 0, unknown: 0 }), { label: "Estoque ok", tone: "ok" });
   assert.deepEqual(alertBadge({}), { label: "Estoque ok", tone: "ok" });
+});
+
+test("alertas com memória por kanban: mesmo resultado, e só o kanban alterado é recalculado", () => {
+  const now = Date.parse("2026-11-01T12:00:00Z");
+  const day = 86400000;
+  const k1 = { id: "K-1", slots: [{ id: "A-1", code: "X1", qty: 0, checkedAt: new Date(now - day).toISOString() }] };
+  const k2 = { id: "K-2", slots: [{ id: "A-1", code: "X2", qty: 10, checkedAt: new Date(now - day).toISOString() }] };
+  assert.deepEqual(stockAlertsCached([k1, k2], now), stockAlerts([k1, k2], now));
+  // kanban editado vira outro objeto: o total acompanha
+  const k1b = { ...k1, slots: [{ ...k1.slots[0], qty: 10 }] };
+  assert.deepEqual(stockAlertsCached([k1b, k2], now), stockAlerts([k1b, k2], now));
+  // depois de muito tempo, "sem informação" aparece mesmo sem editar
+  const later = now + 40 * day;
+  assert.deepEqual(stockAlertsCached([k1b, k2], later), stockAlerts([k1b, k2], later));
 });

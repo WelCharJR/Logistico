@@ -14,7 +14,7 @@ import AreaPresetCard from "./components/AreaPresetCard.jsx";
 import { stationDefaults, stationState, STATION_STATUS } from "./data/stationStatus.js";
 import { ROUTE, buildGrid, rankKanbans, routeSteps } from "./scene/route.js";
 import NavCard from "./components/NavCard.jsx";
-import { STATUS, alertBadge, demoStock, groupResults, stockAlerts, slotStatus } from "./data/stock.js";
+import { STATUS, alertBadge, demoStock, groupResults, stockAlertsCached, slotStatus } from "./data/stock.js";
 import { List } from "lucide-react";
 import { demoHangar } from "./data/demoContents.js";
 import { demoAreas } from "./data/demoAreas.js";
@@ -57,10 +57,21 @@ export default function Logistica() {
   const focusRef = useRef(() => {});
   const viewRef = useRef(null);
   const [query, setQuery] = useState("");
+  // Material escolhido na lista da busca: a busca passa a ser exata (só esse código), e não as
+  // sugestões parecidas que apareciam enquanto digitava.
+  const [pickedCode, setPickedCode] = useState(null);
+  const changeQuery = (value) => {
+    setQuery(value);
+    setPickedCode(null);
+  };
   const [inspectedKanban, setInspectedKanban] = useState(null);
   const [selectedSlotId, setSelectedSlotId] = useState(null);
   const [focusedSlotId, setFocusedSlotId] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  // Gaveta de materiais ou janela do kanban abertas: a cena fica congelada atrás (desfocada),
+  // sem redesenhar a cada quadro, para digitar sem travar.
+  const overlayRef = useRef(false);
+  overlayRef.current = inventoryOpen || !!inspectedKanban;
   const [hallOpen, setHallOpen] = useState(false);
   const resetView = () => {
     const view = overviewFor(layout.hall);
@@ -106,10 +117,11 @@ export default function Logistica() {
   // GPS: a cena lê rota/posição/caminhada daqui a cada quadro.
   const navRef = useRef({});
   const term = query.trim().toLocaleLowerCase();
+  const exact = pickedCode && query.trim().toUpperCase() === pickedCode.toUpperCase();
   const searchResults = term
     ? layout.kanbans.flatMap((k) =>
         (k.slots || [])
-          .filter((s) => s.code && (s.code + " " + s.name).toLocaleLowerCase().includes(term))
+          .filter((s) => s.code && (exact ? s.code.toUpperCase() === pickedCode.toUpperCase() : (s.code + " " + s.name).toLocaleLowerCase().includes(term)))
           .map((s) => ({ kanban: k, slot: s })),
       )
     : [];
@@ -294,10 +306,25 @@ export default function Logistica() {
   const stepHistoryRef = useRef(stepHistory);
   stepHistoryRef.current = stepHistory;
 
+  // Salva no navegador com um pequeno atraso: digitando, grava uma vez quando você para, e não a
+  // cada letra (com muitos kanbans o layout inteiro pesa para gravar). Fechar a página grava na hora.
   useEffect(() => {
     if (devData) return; // dados de teste nunca sobrescrevem o layout salvo
-    localStorage.setItem(KEY, JSON.stringify(layout));
+    const save = () => localStorage.setItem(KEY, JSON.stringify(layout));
+    const timer = setTimeout(save, 400);
+    window.addEventListener("pagehide", save);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", save);
+    };
   }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  // saindo da tela (ex.: trocar de projeto no portfólio): grava o que ainda estava esperando
+  useEffect(
+    () => () => {
+      if (!devData) localStorage.setItem(KEY, JSON.stringify(layoutNowRef.current));
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   useHangarScene({
     canvas,
@@ -325,6 +352,7 @@ export default function Logistica() {
       dayModeRef,
       timelapseRef,
       xrayRef,
+      overlayRef,
     },
     setters: {
       setLayout,
@@ -711,7 +739,12 @@ export default function Logistica() {
   };
   const pickResult = (kanban, slot) => {
     document.activeElement?.blur?.();
-    if (query.trim()) setSearchMemory((m) => ({ ...m, recent: pushRecent(m.recent, query) }));
+    if (query.trim()) setSearchMemory((m) => ({ ...m, recent: pushRecent(m.recent, slot.code || query) }));
+    // a busca fica só com o material escolhido (raio-X e pinos param de marcar os parecidos)
+    if (slot.code) {
+      setQuery(slot.code);
+      setPickedCode(slot.code);
+    }
     // Voa até a estante e abre a caixa no 3D; a janela do kanban fica no botão "Ampliar e ver caixas".
     setSelected(kanban.id);
     setSelectedSlotId(slot.id);
@@ -746,7 +779,7 @@ export default function Logistica() {
     <div className={viewOnly ? "log-app log-view-only" : "log-app"}>
       <TopBar
         query={query}
-        onQuery={setQuery}
+        onQuery={changeQuery}
         searchResults={searchResults}
         searchGroups={searchGroups}
         onPickResult={pickResult}
@@ -771,7 +804,7 @@ export default function Logistica() {
         hallOpen={hallOpen}
         onOpenNav={() => (navOpen ? closeNav() : openNav())}
         navOpen={navOpen}
-        badge={alertBadge(stockAlerts(layout.kanbans))}
+        badge={alertBadge(stockAlertsCached(layout.kanbans))}
         kpiPanel={<KpiCards layout={layout} panel />}
         helpOpen={helpOpen}
         onToggleHelp={() => (helpOpen ? closeHelp() : setHelpOpen(true))}

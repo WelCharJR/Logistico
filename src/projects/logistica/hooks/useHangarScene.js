@@ -61,7 +61,7 @@ export function useHangarScene({
   refs,
   setters,
 }) {
-  const { toolRef, draftRef, pathTypeRef, snapRef, layerRefs, clearPreviewRef, zoomRef, focusRef, viewRef, viewOnlyRef, marksRef, openSlotRef, navRef, selectedRef, presetRef, dayModeRef, timelapseRef, xrayRef } =
+  const { toolRef, draftRef, pathTypeRef, snapRef, layerRefs, clearPreviewRef, zoomRef, focusRef, viewRef, viewOnlyRef, marksRef, openSlotRef, navRef, selectedRef, presetRef, dayModeRef, timelapseRef, xrayRef, overlayRef } =
     refs;
   const {
     setLayout,
@@ -78,12 +78,20 @@ export function useHangarScene({
   layoutRef.current = layout;
   const slotGroupsRef = useRef([]);
   // Recolore as caixas quando o conteúdo muda (cadastro, remoção, quantidade, conferência), sem recriar a cena.
-  const slotsKey = layout.kanbans
-    .map((k) => k.id + ":" + k.slots.map((s) => (s.code ? [s.code, s.qty, s.min, s.capacity, s.checkedAt].join(",") : "")).join(";"))
-    .join("|");
+  const slotKeys = layout.kanbans.map((k) => k.id + ":" + k.slots.map((s) => (s.code ? [s.code, s.qty, s.min, s.capacity, s.checkedAt].join(",") : "")).join(";"));
+  const slotsKey = slotKeys.join("|");
+  // Só repinta os kanbans que mudaram (digitar um código mexe em um só; com muitos kanbans,
+  // repintar todos a cada letra travava).
+  const paintedRef = useRef(new Map());
   useEffect(() => {
-    paintBins(slotGroupsRef.current, layoutRef.current.kanbans);
-  }, [slotsKey]);
+    const changed = new Set();
+    layoutRef.current.kanbans.forEach((k, i) => {
+      if (paintedRef.current.get(k.id) === slotKeys[i]) return;
+      paintedRef.current.set(k.id, slotKeys[i]);
+      changed.add(k.id);
+    });
+    if (changed.size) paintBins(slotGroupsRef.current.filter((b) => changed.has(b.userData.kanbanId)), layoutRef.current.kanbans);
+  }, [slotsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A cena só é recriada quando entram/saem kanbans ou muda o tamanho do hangar. Mover/girar um
   // kanban e editar áreas/caminhos atualiza só o que mudou (recriar tudo dava uma travada).
@@ -882,7 +890,17 @@ export function useHangarScene({
     const noMarks = new Set();
     const timer = new THREE.Timer();
     timer.connect(document);
+    let frozen = false;
     const draw = (time) => {
+      // gaveta/janela por cima: desenha um último quadro e congela (o fundo desfocado não muda,
+      // e o navegador não precisa desfocar a tela inteira a cada quadro)
+      if (overlayRef?.current) {
+        if (frozen) return;
+        frozen = true;
+      } else if (frozen) {
+        frozen = false;
+        timer.update(time); // descarta o tempo parado (sem pulo nas animações)
+      }
       timer.update(time);
       hoverFx.update(time);
       props.update(time);

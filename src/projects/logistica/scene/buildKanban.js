@@ -29,12 +29,13 @@ const rackOf = (bin) => (bin.parent?.userData.isBins ? bin.parent.parent : bin.p
 // Troca o material de uma peça da caixa. Numa estante esmaecida troca só o material-base
 // e pede para o esmaecimento reaplicar a cópia transparente.
 function swapMaterial(mesh, next, bin) {
-  if (!mesh || mesh.userData.baseMat === next || (!mesh.userData.baseMat && mesh.material === next)) return;
+  if (!mesh || mesh.userData.baseMat === next || (!mesh.userData.baseMat && mesh.material === next)) return false;
   if (mesh.userData.baseMat && mesh.material !== mesh.userData.baseMat) {
     mesh.userData.baseMat = next;
     const rack = rackOf(bin);
     if (rack) rack.userData.fadeDirty = true;
   } else mesh.material = mesh.userData.baseMat = next;
+  return true;
 }
 
 // Peças dentro da caixa: aparecem só nas ocupadas e com quantidade; o monte baixa conforme
@@ -67,10 +68,11 @@ export function paintBins(slotGroups, kanbans) {
     const crate = bin.userData.crate;
     if (!crate) return;
     setContents(bin, slot);
-    swapMaterial(crate, slot?.code ? binMaterials.filled : binMaterials.empty, bin);
-    swapMaterial(bin.userData.tag, tagFor(slotStatus(slot).status), bin);
+    const crateChanged = swapMaterial(crate, slot?.code ? binMaterials.filled : binMaterials.empty, bin);
+    const tagChanged = swapMaterial(bin.userData.tag, tagFor(slotStatus(slot).status), bin);
     const rack = rackOf(bin);
-    if (rack?.userData.far) {
+    // a versão de longe só precisa ser refeita se a cor de uma caixa ou etiqueta mudou
+    if ((crateChanged || tagChanged) && rack?.userData.far) {
       rack.userData.farDirty = true;
       touched.add(rack);
     }
