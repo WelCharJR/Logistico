@@ -6,9 +6,19 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 // A troca usa uma faixa (histerese) para não piscar na fronteira.
 export const LOD = { nearIn: 26, nearOut: 32, contentsIn: 16, contentsOut: 20 };
 
-export function lodState(prev, distance) {
-  const near = prev?.near ? distance < LOD.nearOut : distance < LOD.nearIn;
-  const contents = near && (prev?.contents ? distance < LOD.contentsOut : distance < LOD.contentsIn);
+// Limites pela quantidade de kanbans: com poucos não simplifica nada (como era antes da
+// otimização); quanto mais kanbans, mais perto a câmera precisa estar para o detalhe aparecer.
+const TIERS = [
+  [12, { nearIn: Infinity, nearOut: Infinity, contentsIn: Infinity, contentsOut: Infinity }],
+  [30, { nearIn: 60, nearOut: 70, contentsIn: 45, contentsOut: 52 }],
+  [60, { nearIn: 42, nearOut: 50, contentsIn: 28, contentsOut: 34 }],
+  [Infinity, LOD],
+];
+export const lodFor = (count) => TIERS.find(([max]) => count <= max)[1];
+
+export function lodState(prev, distance, limits = LOD) {
+  const near = prev?.near ? distance < limits.nearOut : distance < limits.nearIn;
+  const contents = near && (prev?.contents ? distance < limits.contentsOut : distance < limits.contentsIn);
   return { near, contents };
 }
 

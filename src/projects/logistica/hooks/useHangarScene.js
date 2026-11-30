@@ -16,7 +16,7 @@ import { ORBIT, releaseGoal, trackVelocity, velocityOf } from "../scene/orbitMom
 import { easeOut } from "../scene/hoverMotion.js";
 import { alignTo, collisionAt } from "../scene/placement.js";
 import { createDragFx } from "../scene/buildDragFx.js";
-import { applyLod, lodState } from "../scene/rackLod.js";
+import { applyLod, lodFor, lodState } from "../scene/rackLod.js";
 import { SUPPLY_COLORS } from "../scene/buildSupply.js";
 import { INTRO, introDelays, introDropY, introOrder, introRiseY, lift, liftY } from "../scene/liftMotion.js";
 
@@ -554,6 +554,20 @@ export function useHangarScene({
       controls.radiusGoal = to.radius;
     };
     const lifts = new Map(); // id do kanban -> pegar/soltar em andamento
+    const homeMatrix = new THREE.Matrix4(),
+      homeRay = new THREE.Ray(),
+      homeBox = new THREE.Box3();
+    const rayInHome = (bin) => {
+      const crate = bin.userData.crate,
+        home = bin.userData.home,
+        rack = kanbanMeshes.get(bin.userData.kanbanId);
+      if (!crate || !home || !rack) return false;
+      crate.geometry.boundingBox || crate.geometry.computeBoundingBox();
+      homeBox.copy(crate.geometry.boundingBox).expandByScalar(0.02);
+      homeMatrix.compose(home, bin.quaternion, bin.scale).premultiply(rack.matrixWorld).multiply(crate.matrix);
+      homeRay.copy(raycaster.ray).applyMatrix4(homeMatrix.invert());
+      return homeRay.intersectsBox(homeBox);
+    };
     let orbitSamples = []; // últimos movimentos do giro (para o embalo ao soltar)
     const onDown = (e) => {
       if (e.button !== 0) return;
@@ -567,6 +581,7 @@ export function useHangarScene({
         renderer.domElement.setPointerCapture(e.pointerId);
         return;
       }
+      const wasHovered = hoveredSlot; // a caixa puxada pelo hover (o clique pode cair no "buraco" dela)
       hoverFx.hover(null, performance.now());
       hoveredSlot = null;
       controls.down = true;
@@ -605,7 +620,11 @@ export function useHangarScene({
         controls.down = false;
         return;
       }
-      const hits = raycaster.intersectObjects([...pickableRacks(), ...drawnMeshes], true);
+      let hits = raycaster.intersectObjects([...pickableRacks(), ...drawnMeshes], true);
+      // clicou onde a caixa puxada estava (ela saiu de baixo do mouse): o clique vale para ela
+      let first = hits[0]?.object;
+      while (first && !first.userData.slotId && !first.userData.id) first = first.parent;
+      if (wasHovered && !first?.userData.slotId && rayInHome(wasHovered)) hits = [{ object: wasHovered.userData.crate }];
       if (hits.length) {
         const hitObject = hits[0].object;
         let slotOwner = null;
@@ -646,9 +665,24 @@ export function useHangarScene({
         if (toolRef.current === "select") {
           updatePointer(e);
           raycaster.setFromCamera(pointer, camera);
-          const hit = raycaster.intersectObjects(pickableRacks(), true)[0]?.object;
+          let hit = raycaster.intersectObjects(pickableRacks(), true)[0]?.object;
+          // estante sob o mouse fica "de perto" (caixas de verdade) enquanto o mouse estiver nela:
+          // de longe as caixas não respondem, e a troca na fronteira fazia a caixa ir e voltar
+          let rack = hit;
+          while (rack && !rack.userData.id) rack = rack.parent;
+          if (rack?.userData.bins) {
+            rack.userData.nearUntil = performance.now() + 700;
+            if (rack.userData.lod?.near === false) {
+              applyLod(rack, { near: true, contents: false });
+              rack.updateMatrixWorld(true);
+              hit = raycaster.intersectObjects(pickableRacks(), true)[0]?.object;
+            }
+          }
           let owner = hit;
           while (owner && !owner.userData.slotId) owner = owner.parent;
+          // A caixa puxada sai do lugar e o mouse fica no "buraco": continua sendo ela enquanto o
+          // mouse estiver no espaço original dela (senão ela volta, é puxada de novo e treme).
+          if (!owner && hoveredSlot && rayInHome(hoveredSlot)) owner = hoveredSlot;
           const nextHoveredSlot = owner || null;
           if (nextHoveredSlot !== hoveredSlot) {
             hoveredSlot = nextHoveredSlot;
@@ -831,6 +865,8 @@ export function useHangarScene({
       (glowMats[status] ??= new THREE.MeshBasicMaterial({ color: SUPPLY_COLORS[status] || SUPPLY_COLORS.unknown, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     const glowGeo = new THREE.BoxGeometry(1, 1, 1);
     const lodPoint = new THREE.Vector3();
+    // quanto mais kanbans, mais cedo as estantes simplificam (poucos kanbans: detalhe total sempre)
+    const lodLimits = lodFor(kanbanMeshes.size);
     let glowKey = "";
     const glows = [];
     const syncGlows = () => {
@@ -942,7 +978,10 @@ export function useHangarScene({
       // nível de detalhe: estantes longe da câmera viram a versão fundida (sem as peças de dentro)
       racks.forEach((g) => {
         const d = camera.position.distanceTo(lodPoint.set(g.position.x, 2, g.position.z));
-        const next = lodState(g.userData.lod, d);
+        let next = lodState(g.userData.lod, d, lodLimits);
+        // mouse em cima ou caixa aberta: segura a versão de perto
+        const opened = hoverFx.opened();
+        if ((g.userData.nearUntil || 0) > time || (opened && opened.userData.kanbanId === g.userData.id)) next = { near: true, contents: next.contents };
         const prev = g.userData.lod;
         if (!prev || prev.near !== next.near || prev.contents !== next.contents) applyLod(g, next);
       });
@@ -1019,7 +1058,7 @@ export function useHangarScene({
     };
     renderer.setAnimationLoop(draw);
     // Só em desenvolvimento: números do renderizador para medir desempenho (window.__hangar).
-    if (import.meta.env?.DEV) window.__hangar = { renderer, scene, camera, stats: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }) };
+    if (import.meta.env?.DEV) window.__hangar = { renderer, scene, camera, stats: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }), opened: () => hoverFx.opened()?.userData.slotId || null, hovered: () => hoveredSlot ? hoveredSlot.userData.kanbanId + ' ' + hoveredSlot.userData.slotId + (hoveredSlot.userData.pullDirection < 0 ? ' (verso)' : '') : null };
     const resize = () => {
       camera.aspect = host.clientWidth / host.clientHeight;
       camera.updateProjectionMatrix();
