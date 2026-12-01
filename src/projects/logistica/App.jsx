@@ -36,7 +36,7 @@ export default function Logistica() {
   const [devData] = useState(devDataset);
   const [layout, setLayout] = useState(() => devData?.layout || loadLayout());
   const [selected, setSelected] = useState(null);
-  const [notice, setNotice] = useState("Arraste os kanbans para reorganizar o hangar.");
+  const [notice, setNotice] = useState("");
   const [tool, setTool] = useState("select");
   const [pathType, setPathType] = useState("pedestrian");
   const pathTypeRef = useRef("pedestrian");

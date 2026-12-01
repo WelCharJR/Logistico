@@ -49,9 +49,8 @@ export default function DetailCard({
     return (
       <aside className="log-card log-detail-card">
         <header>
-          <span className="log-card-icon">K</span>
           <div>
-            <span className="log-eyebrow">Kanban · {kanban.id}</span>
+            <span className="log-eyebrow">Kanban <span className="log-code">{kanban.id}</span></span>
             {viewOnly ? (
               <h3>{kanban.name}</h3>
             ) : (

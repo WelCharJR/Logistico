@@ -177,7 +177,8 @@ export default function TopBar({
                     <span>
                       <span className="log-result-head">
                         <b>
-                          {g.kanban.id} · {g.code}
+                          <span className="log-code">{g.kanban.id}</span>
+                          {g.code}
                         </b>
                         <span className="log-stock-badge">{status.label}</span>
                       </span>
@@ -205,12 +206,8 @@ export default function TopBar({
         {notice}
       </p>
 
-      <div className="log-site">
-        <span className="log-site-badge">HG</span>
-        <span>
-          <b>Hangar · Montagem</b>
-          <small>Salvo neste navegador · {time}</small>
-        </span>
+      <div className="log-site" title="Salvo neste navegador">
+        <small>Salvo · {time}</small>
       </div>
 
       <div className="log-actions">

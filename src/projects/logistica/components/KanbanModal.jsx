@@ -19,7 +19,7 @@ export default function KanbanModal({
       <div className="kanban-modal" onClick={(e) => e.stopPropagation()}>
         <header>
           <div>
-            <span className="log-eyebrow">INSPEÇÃO DE KANBAN · {inspected.id}</span>
+            <span className="log-eyebrow">Kanban <span className="log-code">{inspected.id}</span></span>
             <h2>{inspected.name}</h2>
             <small>
               Fileiras A–F · posições 1–10 · {inspected.slots.filter((s) => s.code).length} caixas
@@ -49,7 +49,7 @@ export default function KanbanModal({
                   onClick={() => onSelectSlot(slot.id)}
                 >
                   <b>{slot.id}</b>
-                  <span>{slot.code || "VAZIA"}</span>
+                  <span>{slot.code || "Vazia"}</span>
                   <small>{slot.code ? slot.qty + " " + slot.unit : "—"}</small>
                 </button>
               ))}
@@ -58,8 +58,8 @@ export default function KanbanModal({
           <aside className="kanban-slot-editor">
             {selectedSlot ? (
               <>
-                {viewOnly && <span className="log-eyebrow">MODO VISUALIZAÇÃO · SOMENTE LEITURA</span>}
-                <span className="log-eyebrow">CAIXA {selectedSlot.id}</span>
+                {viewOnly && <span className="log-eyebrow">Modo visualização, somente leitura</span>}
+                <span className="log-eyebrow">Caixa <span className="log-code">{selectedSlot.id}</span></span>
                 <h3>{selectedSlot.code || "Nova caixa"}</h3>
                 {selectedSlot.code && (
                   <div className={"log-stock-row tone-" + STATUS[state.status].tone}>

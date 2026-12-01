@@ -86,7 +86,7 @@ export default function ListCard({ layout, selected, onPick, onClose }) {
         {rows.length ? (
           rows.map((r) => (
             <button key={r.id} className={"log-row" + (selected === r.id ? " active" : "")} onClick={() => onPick(r.id)} title={(r.name?.trim() || "Sem nome") + "\n" + r.sub}>
-              <span className="log-row-id">{r.id}</span>
+              <span className="log-row-id"><span className="log-code">{r.id}</span></span>
               <span className="log-row-main">
                 {r.name?.trim() ? <b>{r.name}</b> : <b className="log-unnamed">Sem nome</b>}
                 <small>{r.sub}</small>
