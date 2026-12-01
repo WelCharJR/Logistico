@@ -145,16 +145,16 @@ export function buildProps(scene, { reducedMotion = false, bounds = hallBounds(H
   props.userData.decor = true;
   scene.add(props);
   const { minX, maxX, minZ, maxZ, docks } = bounds;
-  // Docas usadas pelos enfeites: as duas primeiras da esquerda e as duas últimas da direita.
-  const DOCKS = [docks[0], docks[1], docks[docks.length - 2], docks[docks.length - 1]];
+  // Duas docas: a da esquerda recebe paletes, a da direita tem o caminhão sendo carregado.
+  const [dockL, dockR] = [docks[0], docks[docks.length - 1]];
 
-  // Caminhão encostado na doca 4
+  // Caminhão encostado na doca da direita
   const truck = buildTruck();
-  truck.position.set(DOCKS[3], 0, minZ + 4.6);
+  truck.position.set(dockR, 0, minZ + 4.6);
   props.add(truck);
 
-  // Paletes nas vagas das docas 1 e 2 e ao lado da doca 3, e uma carga azul envolta em filme
-  [[DOCKS[0] - 0.8, minZ + 3.4, {}], [DOCKS[0] + 0.8, minZ + 4.2, { layers: 3, seed: 4 }], [DOCKS[1] - 0.7, minZ + 3.6, { wrapped: true }], [DOCKS[1] + 0.9, minZ + 4.6, { seed: 7 }], [DOCKS[2] + 3.2, minZ + 1.6, { layers: 1, seed: 3 }]].forEach(
+  // Paletes na vaga da doca da esquerda e ao lado dela, uma carga azul envolta em filme e um ao lado do caminhão
+  [[dockL - 0.8, minZ + 3.4, {}], [dockL + 0.8, minZ + 4.2, { layers: 3, seed: 4 }], [dockL + 3.6, minZ + 1.8, { wrapped: true }], [dockL + 3.6, minZ + 3.8, { seed: 7 }], [dockR - 3.6, minZ + 1.6, { layers: 1, seed: 3 }]].forEach(
     ([x, z, opts]) => {
       const pallet = buildPallet(opts);
       pallet.position.set(x, 0, z);
@@ -163,10 +163,10 @@ export function buildProps(scene, { reducedMotion = false, bounds = hallBounds(H
     },
   );
 
-  // Empilhadeiras: uma carregando na doca 3, uma no carregador e uma circulando
+  // Empilhadeiras: uma carregando o caminhão, uma no carregador e uma circulando
   const parked = buildForklift({ load: true });
-  parked.position.set(DOCKS[2], 0, minZ + 4.2);
-  parked.rotation.y = Math.PI;
+  parked.position.set(dockR - 3.6, 0, minZ + 5.4);
+  parked.rotation.y = Math.PI / 2;
   props.add(parked);
 
   const charger = buildCharger();
@@ -180,7 +180,7 @@ export function buildProps(scene, { reducedMotion = false, bounds = hallBounds(H
   const mover = buildForklift({ load: true });
   props.add(mover);
   // A empilhadeira que circula vai e volta na faixa em frente às docas (fora da área dos kanbans).
-  const laneTo = DOCKS[2] - 5;
+  const laneTo = dockR - 9;
   const lane = { from: minX + 6, to: laneTo, z: minZ + 8.6, travel: Math.max(10, (laneTo - minX - 6) / 2.4), turn: 3 };
 
   // Lado de fora: rua com faixa tracejada, caminhão passando e árvores

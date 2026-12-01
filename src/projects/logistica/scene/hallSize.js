@@ -19,15 +19,28 @@ export function sanitizeHall(hall) {
   return { width: pick(hall?.width, "width"), depth: pick(hall?.depth, "depth") };
 }
 
-// Bordas centradas na origem e posição (x) das docas na parede do fundo.
-// As docas ficam a cada 8 m a partir dos cantos, deixando o centro livre para o letreiro.
+// Portão de hangar (folhas deslizantes) no centro do fundo e da frente: ~45% da largura, 18 a 48 m.
+export function hangarDoorWidth(width) {
+  return clamp(even(width * 0.45), [18, 48]);
+}
+
+// Bordas centradas na origem, portão central e as duas docas de caminhão na parede do fundo
+// (uma em cada lado, a 8 m dos cantos).
 export function hallBounds(hall) {
   const { width, depth } = sanitizeHall(hall);
   const half = width / 2;
-  const side = [];
-  for (let x = half - 8; x > 9; x -= 8) side.push(x);
-  const docks = [...side.map((x) => -x), ...side.slice().reverse()].sort((a, b) => a - b);
-  return { width, depth, minX: -half, maxX: half, minZ: -depth / 2, maxZ: depth / 2, docks };
+  const docks = [-(half - 8), half - 8];
+  return { width, depth, minX: -half, maxX: half, minZ: -depth / 2, maxZ: depth / 2, docks, hangarDoor: { width: hangarDoorWidth(width), height: 6.2 } };
+}
+
+// Paredes em corte, como numa maquete: a parede entre a câmera e o interior some (0), as outras
+// ficam de pé (1). (dx, dz) é a direção horizontal para onde a câmera olha; vista de cima mostra tudo.
+const WALL_NORMALS = { back: [0, -1], front: [0, 1], left: [-1, 0], right: [1, 0] };
+export function wallCutaway(side, dx, dz) {
+  const len = Math.hypot(dx, dz);
+  if (len < 0.2) return 1;
+  const [nx, nz] = WALL_NORMALS[side];
+  return (nx * dx + nz * dz) / len < -0.35 ? 0 : 1;
 }
 
 // Menor galpão que ainda contém tudo o que foi posicionado (com folga para a estante e o contorno).

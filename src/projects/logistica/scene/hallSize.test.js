@@ -1,20 +1,40 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HALL_DEFAULT, hallBounds, minHallFor, sanitizeHall } from "./hallSize.js";
+import { HALL_DEFAULT, hallBounds, hangarDoorWidth, minHallFor, sanitizeHall, wallCutaway } from "./hallSize.js";
 
-test("docas: padrão mantém as originais, galpão maior ganha mais longe do letreiro", () => {
-  // tamanho padrão mantém as docas originais
-  {
-    const b = hallBounds(HALL_DEFAULT);
-    assert.deepEqual([b.minX, b.maxX, b.minZ, b.maxZ], [-30, 30, -22, 22]);
-    assert.deepEqual(b.docks, [-22, -14, 14, 22]);
+test("docas: só duas, uma em cada lado, fora do portão do hangar", () => {
+  for (const width of [40, 60, 100, 160]) {
+    const b = hallBounds({ width, depth: 44 });
+    assert.equal(b.docks.length, 2);
+    assert.equal(b.docks[0], -b.docks[1]);
+    // a doca (3,4 m + moldura) não encosta no portão central
+    assert.ok(Math.abs(b.docks[0]) - 2.2 > b.hangarDoor.width / 2 + 0.5, "largura " + width);
   }
-  // galpão maior ganha mais docas, sempre longe do letreiro central
-  {
-    const b = hallBounds({ width: 100, depth: 70 });
-    assert.ok(b.docks.length > 4);
-    assert.ok(b.docks.every((x) => Math.abs(x) > 9 && Math.abs(x) < 50));
-  }
+  const b = hallBounds(HALL_DEFAULT);
+  assert.deepEqual([b.minX, b.maxX, b.minZ, b.maxZ], [-30, 30, -22, 22]);
+  assert.deepEqual(b.docks, [-22, 22]);
+});
+
+test("portão do hangar: proporcional à largura, com limites", () => {
+  assert.equal(hangarDoorWidth(60), 28);
+  assert.equal(hangarDoorWidth(40), 18);
+  assert.equal(hangarDoorWidth(160), 48);
+  assert.equal(hallBounds(HALL_DEFAULT).hangarDoor.width, 28);
+});
+
+test("corte das paredes: some a que fica entre a câmera e o interior", () => {
+  // câmera na frente-direita olhando para o fundo-esquerda
+  const d = [-0.5, -0.85];
+  assert.equal(wallCutaway("front", ...d), 0);
+  assert.equal(wallCutaway("right", ...d), 0);
+  assert.equal(wallCutaway("back", ...d), 1);
+  assert.equal(wallCutaway("left", ...d), 1);
+  // olhando reto para o fundo: as laterais ficam de pé
+  assert.equal(wallCutaway("left", 0, -1), 1);
+  assert.equal(wallCutaway("right", 0, -1), 1);
+  assert.equal(wallCutaway("front", 0, -1), 0);
+  // vista de cima (sem direção horizontal): tudo de pé
+  assert.equal(wallCutaway("front", 0.05, 0.05), 1);
 });
 
 test("sanitizeHall e minHallFor", () => {

@@ -168,7 +168,7 @@ export function useHangarScene({
     scene.add(structureLayer);
     gridLayer.visible = showGrid;
     layerRefs.current = { structure: structureLayer, grid: gridLayer };
-    buildHall(scene, structureLayer, bounds);
+    const hall = buildHall(scene, structureLayer, bounds);
     const hasMatchMedia = typeof window.matchMedia === "function";
     const media = (query) => hasMatchMedia && window.matchMedia(query).matches;
     const reducedMotion = media("(prefers-reduced-motion: reduce)");
@@ -998,6 +998,7 @@ export function useHangarScene({
         Object.values(glowMats).forEach((m) => (m.opacity = pulse));
       }
       updateOcclusion(damping);
+      hall.update(camera, damping);
       pins.update(time, marksRef?.current || noMarks, camera);
       const nav = navRef?.current;
       if (nav) {
