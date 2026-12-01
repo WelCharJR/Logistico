@@ -8,7 +8,7 @@ test("backup novo vai e volta igual", () => {
   const f = migrateV1(initialLayout);
   const b = makeBackup(f, new Date("2026-12-01T12:00:00Z"));
   assert.deepEqual([b.format, b.version, b.exportedAt], ["logistica-fabrica", 2, "2026-12-01T12:00:00.000Z"]);
-  assert.deepEqual(readBackup(JSON.parse(JSON.stringify(b))), sanitizeFactory(JSON.parse(JSON.stringify(f))));
+  assert.deepEqual(readBackup(JSON.parse(JSON.stringify(b))), sanitizeFactory(JSON.parse(JSON.stringify(f))).factory);
 });
 test("arquivo inválido ou de formato antigo devolve null", () => {
   assert.equal(readBackup({}), null);

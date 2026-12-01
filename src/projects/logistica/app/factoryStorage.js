@@ -1,5 +1,5 @@
 import { KEY, FACTORY_KEY } from "../domain/constants.js";
-import { initialLayout } from "../domain/hangar/layout.js";
+import { demoFactory } from "../domain/demo/demoFactory.js";
 import { migrateV1, sanitizeFactory } from "../domain/factory/factory.js";
 
 export const STORAGE_WARN_CHARS = 4_000_000;
@@ -13,22 +13,22 @@ const readJson = (storage, key) => {
 };
 
 export function loadFactory(storage) {
-  if (!storage) return { factory: migrateV1(initialLayout), source: "new" };
+  if (!storage) return { factory: demoFactory(), source: "new", dropped: 0 };
   try {
     const v2 = sanitizeFactory(readJson(storage, FACTORY_KEY));
-    if (v2) return { factory: v2, source: "v2" };
+    if (v2) return { factory: v2.factory, source: "v2", dropped: v2.dropped };
   } catch {
     /* v2 inválido: tenta o v1 */
   }
   const old = readJson(storage, KEY);
   if (old && typeof old === "object") {
     try {
-      return { factory: migrateV1(old), source: "v1" };
+      return { factory: migrateV1(old), source: "v1", dropped: 0 };
     } catch {
       /* v1 inválido: cai para o hangar de exemplo */
     }
   }
-  return { factory: migrateV1(initialLayout), source: "new" };
+  return { factory: demoFactory(), source: "new", dropped: 0 };
 }
 
 const isQuota = (e) =>

@@ -10,69 +10,75 @@ import { HALL_DEFAULT, hallBounds, wallCutaway } from "../../domain/hangar/hallS
 const WALL_HEIGHT = 8.5;
 const THICK = 0.4;
 
-export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAULT)) {
+// shell: só a estrutura (paredes, portões, docas), sem terreno, piso, marcações nem corte de parede.
+export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAULT), { shell = false } = {}) {
   const { minX, maxX, minZ, maxZ, width, depth, docks: DOCKS, hangarDoor } = bounds;
+  const gates = bounds.gates ?? { start: true, end: true };
   const doorHalf = hangarDoor.width / 2;
   const wallHeight = WALL_HEIGHT;
 
   // ---- terreno, laje e marcações (sempre visíveis) ----
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(width + 220, depth + 220),
-    new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.22;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  if (!shell) buildFloor();
+  function buildFloor() {
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(width + 220, depth + 220),
+      new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.22;
+    ground.receiveShadow = true;
+    scene.add(ground);
 
-  const slab = addBox(scene, width + 1.2, 0.22, depth + 1.2, 0, -0.11, 0, mat(COLORS.floorEdge, { roughness: 0.9 }), { radius: 0.08, cast: false });
-  slab.receiveShadow = true;
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ color: COLORS.floor, roughness: 0.85 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = 0.002;
-  floor.receiveShadow = true;
-  scene.add(floor);
+    const slab = addBox(scene, width + 1.2, 0.22, depth + 1.2, 0, -0.11, 0, mat(COLORS.floorEdge, { roughness: 0.9 }), { radius: 0.08, cast: false });
+    slab.receiveShadow = true;
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, depth),
+      new THREE.MeshStandardMaterial({ color: COLORS.floor, roughness: 0.85 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.002;
+    floor.receiveShadow = true;
+    scene.add(floor);
 
-  const markings = new THREE.Group();
-  scene.add(markings);
-  const paint = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false });
-  const yellowPaint = paint(COLORS.yellow);
-  const stripe = (x, z, w, d, material = yellowPaint) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 0.012, z);
-    markings.add(m);
-    return m;
-  };
-  // Faixa de segurança tracejada em frente às docas
-  for (let x = minX + 1; x < maxX - 1; x += 1.6) stripe(x + 0.4, minZ + 6.4, 0.8, 0.12);
-  // Portões do hangar (pontas): trilho escuro no piso e faixa amarela de área de manobra
-  const railPaint = paint("#9aa3b2");
-  [[minX, 1], [maxX, -1]].forEach(([x, inward]) => {
-    stripe(x + inward * 0.35, 0, 0.16, hangarDoor.width, railPaint);
-    stripe(x + inward * 1.6, 0, 0.14, hangarDoor.width + 1.2);
-    stripe(x + inward * 0.9, -doorHalf - 0.6, 1.4, 0.14);
-    stripe(x + inward * 0.9, doorHalf + 0.6, 1.4, 0.14);
-  });
-  // Vagas demarcadas diante de cada doca
-  DOCKS.forEach((x) => {
-    stripe(x - 1.9, minZ + 3.2, 0.1, 5.2);
-    stripe(x + 1.9, minZ + 3.2, 0.1, 5.2);
-    stripe(x, minZ + 5.8, 3.9, 0.1);
-  });
-  // Faixa de pedestres saindo da porta de pessoal (centro da frente)
-  const white = paint("#ffffff");
-  for (let i = 0; i < 7; i++) stripe(0, maxZ - 1 - i * 0.7, 2.6, 0.34, white);
-  // Zona de recarga das empilhadeiras (canto da frente à esquerda, fora do portão)
-  const zoneZ = maxZ - 2.8;
-  const zone = stripe(minX + 4.2, zoneZ, 5, 3.6, paint("#bfe7cf"));
-  zone.material.opacity = 0.75;
-  [[minX + 1.7, zoneZ, 0.08, 3.6], [minX + 6.7, zoneZ, 0.08, 3.6], [minX + 4.2, zoneZ - 1.8, 5, 0.08], [minX + 4.2, zoneZ + 1.8, 5, 0.08]].forEach(
-    ([x, z, w, d]) => stripe(x, z, w, d, paint(COLORS.green)),
-  );
+    const markings = new THREE.Group();
+    scene.add(markings);
+    const paint = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false });
+    const yellowPaint = paint(COLORS.yellow);
+    const stripe = (x, z, w, d, material = yellowPaint) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.012, z);
+      markings.add(m);
+      return m;
+    };
+    // Faixa de segurança tracejada em frente às docas
+    if (DOCKS.length) for (let x = minX + 1; x < maxX - 1; x += 1.6) stripe(x + 0.4, minZ + 6.4, 0.8, 0.12);
+    // Portões do hangar (pontas): trilho escuro no piso e faixa amarela de área de manobra
+    const railPaint = paint("#9aa3b2");
+    [[minX, 1, gates.start], [maxX, -1, gates.end]].forEach(([x, inward, open]) => {
+      if (!open) return;
+      stripe(x + inward * 0.35, 0, 0.16, hangarDoor.width, railPaint);
+      stripe(x + inward * 1.6, 0, 0.14, hangarDoor.width + 1.2);
+      stripe(x + inward * 0.9, -doorHalf - 0.6, 1.4, 0.14);
+      stripe(x + inward * 0.9, doorHalf + 0.6, 1.4, 0.14);
+    });
+    // Vagas demarcadas diante de cada doca
+    DOCKS.forEach((x) => {
+      stripe(x - 1.9, minZ + 3.2, 0.1, 5.2);
+      stripe(x + 1.9, minZ + 3.2, 0.1, 5.2);
+      stripe(x, minZ + 5.8, 3.9, 0.1);
+    });
+    // Faixa de pedestres saindo da porta de pessoal (centro da frente)
+    const white = paint("#ffffff");
+    for (let i = 0; i < 7; i++) stripe(0, maxZ - 1 - i * 0.7, 2.6, 0.34, white);
+    // Zona de recarga das empilhadeiras (canto da frente à esquerda, fora do portão)
+    const zoneZ = maxZ - 2.8;
+    const zone = stripe(minX + 4.2, zoneZ, 5, 3.6, paint("#bfe7cf"));
+    zone.material.opacity = 0.75;
+    [[minX + 1.7, zoneZ, 0.08, 3.6], [minX + 6.7, zoneZ, 0.08, 3.6], [minX + 4.2, zoneZ - 1.8, 5, 0.08], [minX + 4.2, zoneZ + 1.8, 5, 0.08]].forEach(
+      ([x, z, w, d]) => stripe(x, z, w, d, paint(COLORS.green)),
+    );
+  }
 
   // ---- estrutura (pode ser ocultada) ----
   const wallMat = mat(COLORS.wall, { roughness: 0.7 });
@@ -114,7 +120,7 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
   const dockOpenings = DOCKS.map((x) => ({ c: x, w: 4.1, h: 4.55 }));
   const personOpening = { c: 0, w: 1.6, h: 2.6 };
   const signSpace = { c: 0, w: 10.4, h: 0 }; // nervuras e pilares não cobrem o letreiro
-  const openingsOf = { back: dockOpenings, front: [personOpening], left: [hangarOpening], right: [hangarOpening] };
+  const openingsOf = { back: dockOpenings, front: [personOpening], left: gates.start ? [hangarOpening] : [], right: gates.end ? [hangarOpening] : [] };
 
   // as quatro paredes, faixa azul no topo, nervuras e pilares por dentro
   [["back", minZ, 1], ["front", maxZ, -1]].forEach(([name, z, inward]) => {
@@ -149,11 +155,12 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
       addBox(g, 0.45, H, 0.45, x + inward * 0.25, H / 2, z, steelMat, { radius: 0.06 });
     }
     // portão: construído como se fosse numa parede ao longo de x e girado para a ponta
-    const gate = new THREE.Group();
-    gate.position.set(x, 0, 0);
-    gate.rotation.y = (inward * Math.PI) / 2;
-    g.add(gate);
-    hangarGate(gate, 0, 1);
+    if (!openings.length) return;
+    const gateGroup = new THREE.Group();
+    gateGroup.position.set(x, 0, 0);
+    gateGroup.rotation.y = (inward * Math.PI) / 2;
+    g.add(gateGroup);
+    hangarGate(gateGroup, 0, 1);
   });
 
   // Rodapé sempre visível (por dentro da parede): mantém o contorno quando a parede some.
@@ -229,7 +236,7 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
   back.add(sign);
   addBox(back, 0.5, 0.5, 0.06, -5.2, signY, minZ + 0.04, blueMat, { radius: 0.08, cast: false });
 
-  return createCutaway(sides, glassMat);
+  return shell ? { update() {} } : createCutaway(sides, glassMat);
 }
 
 // Esmaece e esconde a parede que está entre a câmera e o interior (materiais próprios por lado;

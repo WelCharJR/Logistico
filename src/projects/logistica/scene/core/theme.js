@@ -73,6 +73,7 @@ export function disposeTree(root) {
 
 // Textura de texto desenhada em canvas (placas, letreiros).
 export function textTexture(text, { width = 512, height = 128, bg = COLORS.blue, fg = "#ffffff", font = "700 64px Inter, system-ui, sans-serif", radius = 18 } = {}) {
+  if (typeof document === "undefined") return new THREE.Texture(); // sem canvas (testes em node)
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

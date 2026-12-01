@@ -24,7 +24,7 @@ export const overviewFor = (hall) => {
 // e as estantes. Devolve tudo o que as partes da cena compartilham; o que muda durante o uso
 // (caixa sob o mouse etc.) fica em stage.state.
 export function createStage(host, layout, { showStructure, showGrid }) {
-  const bounds = hallBounds(layout.hall);
+  const bounds = hallBounds(layout.hall, { gates: layout.gates, docks: layout.docks });
   const k = hallScale(layout.hall);
   const overviewView = overviewFor(layout.hall);
   const maxRadius = 100 * k;

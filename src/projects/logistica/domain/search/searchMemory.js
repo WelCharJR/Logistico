@@ -15,9 +15,9 @@ export function toggleFav(list, code) {
   return list.includes(c) ? list.filter((x) => x !== c) : [c, ...list].slice(0, MEMORY.favMax);
 }
 
-export function loadMemory(storage = globalThis.localStorage) {
+export function loadMemory(storage) {
   try {
-    const saved = JSON.parse(storage.getItem(MEMORY.key));
+    const saved = JSON.parse((storage ?? globalThis.localStorage).getItem(MEMORY.key));
     const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
     return { recent: strings(saved?.recent).slice(0, MEMORY.recentMax), favs: strings(saved?.favs).slice(0, MEMORY.favMax) };
   } catch {
@@ -25,9 +25,9 @@ export function loadMemory(storage = globalThis.localStorage) {
   }
 }
 
-export function saveMemory(memory, storage = globalThis.localStorage) {
+export function saveMemory(memory, storage) {
   try {
-    storage.setItem(MEMORY.key, JSON.stringify(memory));
+    (storage ?? globalThis.localStorage).setItem(MEMORY.key, JSON.stringify(memory));
   } catch {
     /* sem armazenamento: só não guarda */
   }

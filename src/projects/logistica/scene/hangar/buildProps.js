@@ -145,29 +145,36 @@ export function buildProps(scene, { reducedMotion = false, bounds = hallBounds(H
   props.userData.decor = true;
   scene.add(props);
   const { minX, maxX, minZ, maxZ, docks } = bounds;
-  // Duas docas: a da esquerda recebe paletes, a da direita tem o caminhão sendo carregado.
-  const [dockL, dockR] = [docks[0], docks[docks.length - 1]];
+  // Doca da esquerda recebe paletes; a da direita tem o caminhão sendo carregado. Com uma só, ela é a da direita.
+  const dockL = docks.length === 2 ? docks[0] : null;
+  const dockR = docks.length ? docks[docks.length - 1] : null;
 
-  // Caminhão encostado na doca da direita
-  const truck = buildTruck();
-  truck.position.set(dockR, 0, minZ + 4.6);
-  props.add(truck);
+  if (dockR !== null) {
+    const truck = buildTruck();
+    truck.position.set(dockR, 0, minZ + 4.6);
+    props.add(truck);
+  }
 
-  // Paletes na vaga da doca da esquerda e ao lado dela, uma carga azul envolta em filme e um ao lado do caminhão
-  [[dockL - 0.8, minZ + 3.4, {}], [dockL + 0.8, minZ + 4.2, { layers: 3, seed: 4 }], [dockL + 3.6, minZ + 1.8, { wrapped: true }], [dockL + 3.6, minZ + 3.8, { seed: 7 }], [dockR - 3.6, minZ + 1.6, { layers: 1, seed: 3 }]].forEach(
-    ([x, z, opts]) => {
-      const pallet = buildPallet(opts);
-      pallet.position.set(x, 0, z);
-      pallet.rotation.y = (x * 7) % 0.3;
-      props.add(pallet);
-    },
-  );
+  // Paletes na vaga da doca da esquerda e ao lado dela, uma carga azul envolta em filme; um ao lado do caminhão
+  const palletSpots = [];
+  if (dockL !== null) palletSpots.push([dockL - 0.8, minZ + 3.4, {}], [dockL + 0.8, minZ + 4.2, { layers: 3, seed: 4 }], [dockL + 3.6, minZ + 1.8, { wrapped: true }], [dockL + 3.6, minZ + 3.8, { seed: 7 }]);
+  if (dockR !== null) palletSpots.push([dockR - 3.6, minZ + 1.6, { layers: 1, seed: 3 }]);
+  palletSpots.forEach(([x, z, opts]) => {
+    const pallet = buildPallet(opts);
+    pallet.position.set(x, 0, z);
+    pallet.rotation.y = (x * 7) % 0.3;
+    props.add(pallet);
+  });
 
   // Empilhadeiras: uma carregando o caminhão, uma no carregador e uma circulando
-  const parked = buildForklift({ load: true });
-  parked.position.set(dockR - 3.6, 0, minZ + 5.4);
-  parked.rotation.y = Math.PI / 2;
-  props.add(parked);
+  const lifts = [];
+  if (dockR !== null) {
+    const parked = buildForklift({ load: true });
+    parked.position.set(dockR - 3.6, 0, minZ + 5.4);
+    parked.rotation.y = Math.PI / 2;
+    props.add(parked);
+    lifts.push(parked);
+  }
 
   const charger = buildCharger();
   charger.position.set(minX + 2.6, 0, maxZ - 4.4);
@@ -180,28 +187,10 @@ export function buildProps(scene, { reducedMotion = false, bounds = hallBounds(H
   const mover = buildForklift({ load: true });
   props.add(mover);
   // A empilhadeira que circula vai e volta na faixa em frente às docas (fora da área dos kanbans).
-  const laneTo = dockR - 9;
+  const laneTo = (dockR ?? maxX - 8) - 9;
   const lane = { from: minX + 6, to: laneTo, z: minZ + 8.6, travel: Math.max(10, (laneTo - minX - 6) / 2.4), turn: 3 };
 
-  // Lado de fora: rua com faixa tracejada, caminhão passando e árvores
-  const roadLength = maxX - minX + 220;
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(roadLength, 7), mat("#cbd3df", { roughness: 0.95 }));
-  road.rotation.x = -Math.PI / 2;
-  road.position.set(0, -0.2, maxZ + 7);
-  road.receiveShadow = true;
-  props.add(road);
-  const dash = new THREE.MeshBasicMaterial({ color: "#ffffff" });
-  for (let x = -roadLength / 2; x < roadLength / 2; x += 4) {
-    const d = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.18), dash);
-    d.rotation.x = -Math.PI / 2;
-    d.position.set(x, -0.19, maxZ + 7);
-    props.add(d);
-  }
-  const passing = buildTruck({ trailerLength: 9 });
-  passing.rotation.y = Math.PI / 2;
-  passing.position.set(-60, -0.2, maxZ + 8.6);
-  props.add(passing);
-
+  // Lado de fora: árvores
   [[minX - 4, minZ + 8, 1.2], [minX - 5, minZ + 20, 1], [minX - 4, maxZ - 12, 1.3], [minX - 3, maxZ + 8, 1.1], [minX + 18, maxZ + 13, 1.2], [maxX - 24, maxZ + 12.5, 1], [maxX + 4, maxZ + 4, 1.3], [maxX + 5, maxZ - 28, 1.1], [maxX + 4, minZ + 4, 1]].forEach(([x, z, s]) => {
     const tree = buildTree(s);
     tree.position.set(x, -0.2, z);
@@ -212,7 +201,7 @@ export function buildProps(scene, { reducedMotion = false, bounds = hallBounds(H
     if (o.isMesh) o.receiveShadow = true;
   });
 
-  const lifts = [parked, charging, mover];
+  lifts.push(charging, mover);
   const smooth = (t) => t * t * (3 - 2 * t);
   return {
     group: props,
@@ -242,7 +231,6 @@ export function buildProps(scene, { reducedMotion = false, bounds = hallBounds(H
         mover.position.x = b;
         mover.rotation.y = heading + Math.PI * smooth((local - lane.travel) / lane.turn);
       }
-      passing.position.x = ((t * 4.5) % (roadLength - 40)) - (roadLength - 40) / 2;
     },
   };
 }

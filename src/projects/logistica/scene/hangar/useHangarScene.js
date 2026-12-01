@@ -66,7 +66,8 @@ export function useHangarScene({
     sceneApiRef.current?.syncDrawn(layout.areas, layout.paths);
   }, [layout.areas, layout.paths, slotsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const hallKey = (layout.hall?.width || "") + "x" + (layout.hall?.depth || "");
+  // portões e docas também mudam a casca do galpão: recriam a cena
+  const hallKey = [layout.hall?.width, layout.hall?.depth, layout.gates?.start, layout.gates?.end, layout.docks].join("x");
   useEffect(() => {
     const host = canvas.current;
     // deps: os refs e setters do app, com os mesmos nomes, mais o layout mais recente.
@@ -125,6 +126,7 @@ export function useHangarScene({
         disposeFadeClones(g);
       });
       disposeTree(scene);
+      renderer.forceContextLoss(); // troca de tela frequente: não acumular contextos WebGL
       renderer.dispose();
       host.removeChild(renderer.domElement);
     };

@@ -56,3 +56,13 @@ test("sanitizeHall e minHallFor", () => {
     assert.equal(min.width % 2, 0);
   }
 });
+
+test("docas e portões configuráveis: 0, 1 ou 2 docas; 1 doca fica à direita", () => {
+  const half = HALL_DEFAULT.width / 2;
+  assert.deepEqual(hallBounds(HALL_DEFAULT, { docks: 0 }).docks, []);
+  assert.deepEqual(hallBounds(HALL_DEFAULT, { docks: 1 }).docks, [half - 8]);
+  assert.deepEqual(hallBounds(HALL_DEFAULT, { docks: 2 }).docks, [-(half - 8), half - 8]);
+  assert.deepEqual(hallBounds(HALL_DEFAULT).gates, { start: true, end: true });
+  assert.deepEqual(hallBounds(HALL_DEFAULT, { gates: { start: false, end: true } }).gates, { start: false, end: true });
+  assert.deepEqual(hallBounds(HALL_DEFAULT, { gates: { end: false } }).gates, { start: true, end: false });
+});

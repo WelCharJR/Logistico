@@ -25,13 +25,24 @@ export function hangarDoorWidth(depth) {
   return Math.max(16, Math.min(even(depth * 0.66), depth - 12));
 }
 
-// Bordas centradas na origem, portões nas pontas e as duas docas de caminhão na parede do fundo
-// (uma em cada lado do letreiro, a 8 m dos cantos).
-export function hallBounds(hall) {
+// Bordas centradas na origem, portões nas pontas (gates.start = esquerda/minX, gates.end = direita/maxX)
+// e até duas docas de caminhão na parede do fundo (a 8 m dos cantos; com uma só, ela fica à direita).
+export function hallBounds(hall, { gates, docks = 2 } = {}) {
   const { width, depth } = sanitizeHall(hall);
   const half = width / 2;
-  const docks = [-(half - 8), half - 8];
-  return { width, depth, minX: -half, maxX: half, minZ: -depth / 2, maxZ: depth / 2, docks, hangarDoor: { width: hangarDoorWidth(depth), height: 6.2 } };
+  const count = Number.isFinite(docks) ? Math.min(2, Math.max(0, Math.round(docks))) : 2;
+  const all = [-(half - 8), half - 8];
+  return {
+    width,
+    depth,
+    minX: -half,
+    maxX: half,
+    minZ: -depth / 2,
+    maxZ: depth / 2,
+    gates: { start: gates?.start ?? true, end: gates?.end ?? true },
+    docks: all.slice(2 - count),
+    hangarDoor: { width: hangarDoorWidth(depth), height: 6.2 },
+  };
 }
 
 // Paredes em corte, como numa maquete: a parede entre a câmera e o interior some (0), as outras

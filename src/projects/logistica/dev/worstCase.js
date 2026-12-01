@@ -1,7 +1,8 @@
 // Dados de teste de estresse (só em desenvolvimento): o mesmo formato do layout salvo, com os
 // valores reais mais difíceis para a interface. Escolhidos por ?data=worst|empty|one|many na URL.
-import { makeSlots } from "../domain/hangar/layout.js";
+import { makeSlots, normalizeLayout } from "../domain/hangar/layout.js";
 import { HALL_DEFAULT, hallBounds } from "../domain/hangar/hallSize.js";
+import { makeFactory, makeHangar } from "../domain/factory/factory.js";
 
 const DAY = 86400000;
 const rect = (x0, z0, x1, z1) => [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
@@ -61,12 +62,24 @@ function many() {
   return { hall, kanbans, areas, paths };
 }
 
-export const DEV_DATASETS = { worst: "Pior caso", empty: "Vazio", one: "Um", many: "Muitos" };
+// 10 hangares 60×44 em grade 5×2 com 20 m livres entre eles, 12 kanbans cada (medição de desempenho do pátio).
+function factory10() {
+  const kanbans = () => Array.from({ length: 12 }, (_, i) => kanban("K-" + (i + 1), "Kanban " + (i + 1), -22 + (i % 4) * 14, -12 + Math.floor(i / 4) * 12, fill((i * 53) % 300 + 10)));
+  const buildings = Array.from({ length: 10 }, (_, i) => {
+    const layout = normalizeLayout({ hall: { ...HALL_DEFAULT }, kanbans: kanbans(), areas: [], paths: [] });
+    return makeHangar(layout, { id: "H-" + String(i + 1).padStart(2, "0"), name: "Hangar " + (i + 1), x: (i % 5) * 80, z: Math.floor(i / 5) * 64 });
+  });
+  return makeFactory(buildings);
+}
+
+export const DEV_DATASETS = { worst: "Pior caso", empty: "Vazio", one: "Um", many: "Muitos", factory: "Fábrica" };
 const BUILD = { worst, empty, one, many };
 
 // Conjunto pedido na URL (?data=...) ou null. Nunca em produção.
+// `layout` (um hangar) ou `factory` (vários), conforme o conjunto.
 export function devDataset() {
   if (!import.meta.env?.DEV || typeof location === "undefined") return null;
   const key = new URLSearchParams(location.search).get("data");
+  if (key === "factory") return { key, factory: factory10() };
   return BUILD[key] ? { key, layout: BUILD[key]() } : null;
 }

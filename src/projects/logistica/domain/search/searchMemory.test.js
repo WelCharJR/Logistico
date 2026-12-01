@@ -35,3 +35,15 @@ test("guardar e carregar; dados estragados ou sem armazenamento não quebram", (
   assert.deepEqual(loadMemory(undefined), { recent: [], favs: [] });
   saveMemory({ recent: [], favs: [] }, undefined); // não lança
 });
+
+test("memória de busca com armazenamento bloqueado não lança erro", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new DOMException("blocked", "SecurityError"); } });
+  try {
+    assert.deepEqual(loadMemory(), { recent: [], favs: [] });
+    assert.doesNotThrow(() => saveMemory({ recent: ["A1"], favs: [] }));
+  } finally {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  }
+});

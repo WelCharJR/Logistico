@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { KEY, FACTORY_KEY } from "../domain/constants.js";
 import { initialLayout } from "../domain/hangar/layout.js";
-import { makeFactory, makeHangar } from "../domain/factory/factory.js";
+import { makeFactory, makeHangar, migrateV1 } from "../domain/factory/factory.js";
 import { loadFactory, saveFactory, STORAGE_WARN_CHARS } from "./factoryStorage.js";
 
 const fakeStorage = (init = {}) => {
@@ -78,4 +78,13 @@ test("armazenamento que lança erro que não é de cota: carrega nova e grava co
   const storage = { getItem: boom, setItem: boom };
   assert.equal(loadFactory(storage).source, "new");
   assert.deepEqual(saveFactory(makeFactory([makeHangar(initialLayout)]), storage), { ok: false, error: "unknown" });
+});
+
+test("loadFactory informa quantos prédios inválidos foram descartados", () => {
+  const f = migrateV1(initialLayout);
+  const raw = JSON.parse(JSON.stringify(f));
+  raw.buildings.push({ id: "H-02" });
+  const r = loadFactory(fakeStorage({ [FACTORY_KEY]: JSON.stringify(raw) }));
+  assert.deepEqual([r.source, r.dropped, r.factory.buildings.length], ["v2", 1, 1]);
+  assert.equal(loadFactory(null).dropped, 0);
 });

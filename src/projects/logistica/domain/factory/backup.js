@@ -12,5 +12,5 @@ export function readBackup(parsed) {
   // Valida os kanbans crus antes de sanitizar: a normalização completaria caixas faltantes e esconderia o defeito.
   const ok = raw.buildings.every((b) => Array.isArray(b?.content?.kanbans) && b.content.kanbans.every(validKanban));
   if (!ok) return null;
-  return sanitizeFactory(raw);
+  return sanitizeFactory(raw)?.factory ?? null;
 }

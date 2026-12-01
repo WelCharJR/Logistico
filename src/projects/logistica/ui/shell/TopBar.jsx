@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, Check, ChevronDown, Clock, Star, CircleCheck, CircleHelp, Eye, Grid3x3, Layers, Moon, Navigation, Package, PackageCheck, PackageX, Plus, Ruler, Search, SlidersHorizontal, Sun, SunMoon, TriangleAlert, X } from "lucide-react";
+import { Boxes, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, Eye, Grid3x3, Layers, Moon, Navigation, Package, Plus, Ruler, SlidersHorizontal, Sun, SunMoon, TriangleAlert } from "lucide-react";
+import SearchBox from "./SearchBox.jsx";
 
 const DAY = {
   day: { icon: Sun, label: "Dia" },
@@ -27,21 +28,16 @@ function useDismiss(open, close) {
   }, [open, close]);
   return ref;
 }
-import { STATUS, checkedText, countStatus } from "../../domain/stock/stock.js";
 
-const STATUS_ICON = { full: PackageCheck, ok: PackageCheck, low: TriangleAlert, out: PackageX, unknown: CircleHelp };
-const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
-
-// Detalhe de um kanban na busca: quanto tem e o aviso quando não dá para confiar no número.
-function stockDetail({ stock, unit }) {
-  if (stock.status === "unknown") return checkedText(stock.lastDays) + " · pode não ter mais";
-  if (stock.status === "out") return "Caixa vazia · " + checkedText(stock.lastDays);
-  const stale = stock.staleBoxes ? " · " + plural(stock.staleBoxes, "caixa sem conferência", "caixas sem conferência") : "";
-  return stock.qty + " " + (unit || "un") + " em " + plural(stock.boxes - stock.staleBoxes, "caixa", "caixas") + stale;
-}
-
-// Barra superior: marca, busca de material, mensagem de status, relógio e ações de camada.
+// Barra superior: marca e caminho, busca de material, mensagem de status, relógio e ações.
+// mode "site" (pátio): caminho "Fábrica", busca desligada e só o botão "+ Hangar".
+// mode "hangar": caminho "Fábrica › H-01 Nome" (building = { id, name }); "Fábrica" chama onGoSite.
 export default function TopBar({
+  mode = "hangar",
+  building = null,
+  hangarCount = 1,
+  onGoSite = () => {},
+  onAddHangar = () => {},
   query,
   onQuery,
   searchResults,
@@ -70,7 +66,7 @@ export default function TopBar({
   favs = [],
   onToggleFav = () => {},
 }) {
-  const fav = favs.includes(query.trim().toUpperCase());
+  const site = mode === "site";
   const [kpiOpen, setKpiOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const kpiRef = useDismiss(kpiOpen, () => setKpiOpen(false));
@@ -99,108 +95,41 @@ export default function TopBar({
         </span>
         <div>
           <b>Hangar Digital</b>
-          <small>Layout de materiais</small>
+          {site ? (
+            <small className="log-crumb">
+              Fábrica · {hangarCount} {hangarCount === 1 ? "hangar" : "hangares"}
+            </small>
+          ) : (
+            <nav className="log-crumb" aria-label="Caminho">
+              <button onClick={onGoSite} title="Voltar ao pátio da fábrica">
+                Fábrica
+              </button>
+              <ChevronRight size={12} aria-hidden="true" />
+              {building && (
+                <span className="log-crumb-here" aria-current="page">
+                  <span className="log-code">{building.id}</span> <span className="log-crumb-name">{building.name || "Sem nome"}</span>
+                </span>
+              )}
+            </nav>
+          )}
         </div>
       </div>
 
-      <div className="log-search">
-        <Search size={16} aria-hidden="true" />
-        <input
-          id="log-search-input"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onQuery("");
-            // Enter: vai direto para o primeiro resultado
-            if (e.key === "Enter" && searchGroups[0]) onPickResult(searchGroups[0].kanban, searchGroups[0].slot);
-          }}
-          placeholder="Buscar material por código ou descrição…"
-          aria-label="Localizar material"
-          autoComplete="off"
-        />
-        {query.trim().length > 1 && (
-          <button
-            className={"log-search-fav" + (fav ? " on" : "")}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onToggleFav(query)}
-            aria-pressed={fav}
-            aria-label={fav ? "Tirar dos favoritos" : "Favoritar esta busca"}
-            title={fav ? "Tirar dos favoritos" : "Favoritar esta busca"}
-          >
-            <Star size={14} />
-          </button>
-        )}
-        {query && (
-          <button className="log-search-clear" onClick={() => onQuery("")} aria-label="Limpar busca">
-            <X size={14} />
-          </button>
-        )}
-        {!query.trim() && (favs.length > 0 || recent.length > 0) && (
-          <div className="log-search-results log-search-memory">
-            {favs.length > 0 && (
-              <>
-                <span className="log-eyebrow">Favoritos</span>
-                <div className="log-chips">
-                  {favs.map((f) => (
-                    <button key={f} className="log-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => onQuery(f)}>
-                      <Star size={12} className="log-chip-star" /> {f}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            {recent.length > 0 && <span className="log-eyebrow">Buscas recentes</span>}
-            {recent.map((r) => (
-              <button key={r} className="log-recent" onMouseDown={(e) => e.preventDefault()} onClick={() => onQuery(r)}>
-                <Clock size={14} /> <span>{r}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {query.trim() && (
-          <div className="log-search-results">
-            <SearchSummary results={searchResults} groups={searchGroups} />
-            {searchGroups.length ? (
-              searchGroups.slice(0, 10).map((g) => {
-                const Icon = STATUS_ICON[g.stock.status] || Package;
-                const status = STATUS[g.stock.status];
-                return (
-                  <button
-                    key={g.kanban.id + "-" + g.code}
-                    className={"tone-" + status.tone}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => onPickResult(g.kanban, g.slot)}
-                  >
-                    <span className="log-result-icon">
-                      <Icon size={15} />
-                    </span>
-                    <span>
-                      <span className="log-result-head">
-                        <b>
-                          <span className="log-code">{g.kanban.id}</span>
-                          {g.code}
-                        </b>
-                        <span className="log-stock-badge">{status.label}</span>
-                      </span>
-                      <small>{stockDetail(g)}</small>
-                    </span>
-                  </button>
-                );
-              })
-            ) : (
-              <small className="log-empty">Nenhum material encontrado.</small>
-            )}
-          </div>
-        )}
-      </div>
+      {site ? (
+        <SearchBox query="" onQuery={() => {}} disabled placeholder="Entre num hangar para buscar" />
+      ) : (
+        <SearchBox query={query} onQuery={onQuery} searchResults={searchResults} searchGroups={searchGroups} onPickResult={onPickResult} recent={recent} favs={favs} onToggleFav={onToggleFav} />
+      )}
 
       {/* indicadores: um selo com a pior situação; clique abre os cards */}
-      <div className="log-pop-anchor" ref={kpiRef}>
-        <button className={"log-badge tone-" + badge.tone + (kpiOpen ? " on" : "")} onClick={() => setKpiOpen((o) => !o)} aria-expanded={kpiOpen} title="Indicadores do hangar">
-          <BadgeIcon size={15} /> <span>{badge.label}</span>
-        </button>
-        {kpiOpen && <div className="log-pop log-kpi-pop">{kpiPanel}</div>}
-      </div>
+      {!site && (
+        <div className="log-pop-anchor" ref={kpiRef}>
+          <button className={"log-badge tone-" + badge.tone + (kpiOpen ? " on" : "")} onClick={() => setKpiOpen((o) => !o)} aria-expanded={kpiOpen} title="Indicadores do hangar">
+            <BadgeIcon size={15} /> <span>{badge.label}</span>
+          </button>
+          {kpiOpen && <div className="log-pop log-kpi-pop">{kpiPanel}</div>}
+        </div>
+      )}
 
       <p className="log-notice" role="status" title={notice} key={notice}>
         {notice}
@@ -210,69 +139,49 @@ export default function TopBar({
         <small>Salvo · {time}</small>
       </div>
 
-      <div className="log-actions">
-        <div className="log-pop-anchor" ref={viewRef}>
-          <button className={"log-btn ghost log-view-btn" + (viewOpen ? " on" : "") + (viewOnly ? " view" : "")} onClick={() => setViewOpen((o) => !o)} aria-expanded={viewOpen} title="Opções de visualização">
-            <SlidersHorizontal size={16} /> <span>Visualização</span> <ChevronDown size={14} className="log-chev" />
+      {site ? (
+        <div className="log-actions">
+          <button className="log-btn primary" onClick={onAddHangar}>
+            <Plus size={16} /> <span>Hangar</span>
           </button>
-          {viewOpen && (
-            <div className="log-pop log-menu" role="menu">
-              {viewItems.map(({ icon: Icon, label, hint, on, run }) => (
-                <button key={label} role="menuitemcheckbox" aria-checked={!!on} className={on ? "on" : ""} onClick={run}>
-                  <Icon size={16} />
-                  <span>
-                    {label}
-                    {hint && <small>{hint}</small>}
-                  </span>
-                  {on && <Check size={15} className="log-menu-check" />}
-                </button>
-              ))}
-            </div>
+        </div>
+      ) : (
+        <div className="log-actions">
+          <div className="log-pop-anchor" ref={viewRef}>
+            <button className={"log-btn ghost log-view-btn" + (viewOpen ? " on" : "") + (viewOnly ? " view" : "")} onClick={() => setViewOpen((o) => !o)} aria-expanded={viewOpen} title="Opções de visualização">
+              <SlidersHorizontal size={16} /> <span>Visualização</span> <ChevronDown size={14} className="log-chev" />
+            </button>
+            {viewOpen && (
+              <div className="log-pop log-menu" role="menu">
+                {viewItems.map(({ icon: Icon, label, hint, on, run }) => (
+                  <button key={label} role="menuitemcheckbox" aria-checked={!!on} className={on ? "on" : ""} onClick={run}>
+                    <Icon size={16} />
+                    <span>
+                      {label}
+                      {hint && <small>{hint}</small>}
+                    </span>
+                    {on && <Check size={15} className="log-menu-check" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button className={"log-icon-btn" + (helpOpen ? " on" : "")} onClick={onToggleHelp} aria-pressed={helpOpen} title="Como usar" aria-label="Como usar">
+            <CircleHelp size={17} />
+          </button>
+          <button className={"log-btn ghost" + (navOpen ? " on" : "")} onClick={onOpenNav} aria-pressed={navOpen} title="Rota até o kanban mais perto (GPS)">
+            <Navigation size={16} /> <span>Rota</span>
+          </button>
+          <button className="log-btn ghost" onClick={onOpenInventory}>
+            <Package size={16} /> <span>Materiais</span>
+          </button>
+          {!viewOnly && (
+            <button className="log-btn primary" onClick={onAddKanban}>
+              <Plus size={16} /> <span>Kanban</span>
+            </button>
           )}
         </div>
-        <button className={"log-icon-btn" + (helpOpen ? " on" : "")} onClick={onToggleHelp} aria-pressed={helpOpen} title="Como usar" aria-label="Como usar">
-          <CircleHelp size={17} />
-        </button>
-        <button className={"log-btn ghost" + (navOpen ? " on" : "")} onClick={onOpenNav} aria-pressed={navOpen} title="Rota até o kanban mais perto (GPS)">
-          <Navigation size={16} /> <span>Rota</span>
-        </button>
-        <button className="log-btn ghost" onClick={onOpenInventory}>
-          <Package size={16} /> <span>Materiais</span>
-        </button>
-        {!viewOnly && (
-          <button className="log-btn primary" onClick={onAddKanban}>
-            <Plus size={16} /> <span>Kanban</span>
-          </button>
-        )}
-      </div>
+      )}
     </header>
-  );
-}
-
-// Topo da busca: "MS21042 em 3 kanbans" + contagem por situação.
-function SearchSummary({ results, groups }) {
-  if (!results.length) return <span className="log-eyebrow">Sem resultados</span>;
-  const codes = new Set(groups.map((g) => g.code));
-  const counts = countStatus(groups);
-  const parts = [
-    [counts.full + counts.ok, "com estoque", "green"],
-    [counts.low, "acabando", "amber"],
-    [counts.unknown, "sem informação", "gray"],
-    [counts.out, "acabou", "red"],
-  ].filter(([n]) => n);
-  return (
-    <div className="log-search-summary">
-      <span className="log-eyebrow">
-        {codes.size === 1 ? [...codes][0] + " em " + plural(groups.length, "kanban", "kanbans") : plural(groups.length, "resultado", "resultados")}
-      </span>
-      <div>
-        {parts.map(([n, label, tone]) => (
-          <span key={label} className={"log-stock-badge tone-" + tone}>
-            {n} {label}
-          </span>
-        ))}
-      </div>
-      {counts.unknown > 0 && <small>Onde está "sem informação", ninguém conferiu há mais de 30 dias: confira antes de ir.</small>}
-    </div>
   );
 }
