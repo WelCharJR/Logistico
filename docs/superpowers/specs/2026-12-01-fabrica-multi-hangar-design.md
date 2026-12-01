@@ -253,3 +253,14 @@ Os riscos de "Conversão de dados" e o objetivo "Dados atuais preservados" ficam
 - A rua com o caminhão passando sai; o pátio fica só com gramado.
 - Hangar sem portão é permitido: a entrada da câmera usa a porta de pessoal.
 - A entrega 0 é dividida em duas etapas (0a e 0b).
+
+## Para depois das entregas 3 e 4 (pedido do Wel, 2026-12-01)
+
+- A fábrica padrão (primeira abertura) passa a ser a planta do site de Gavião Peixoto, montada a partir
+  da imagem de satélite pública: prédios em escala e posição aproximadas, pista, taxiway, ruas internas,
+  rotatória e estacionamento. Tudo continua editável, com um botão para restaurar a planta padrão.
+- Exige os itens adiados: outros tipos de prédio (refeitório, bombeiros, auditório, centro de serviços),
+  ruas, pavimentos e pista. Opcional: imagem de referência no chão para traçar plantas.
+- Propósito: demonstração para propor a mudança completa dos sistemas logísticos; usa só informação
+  pública. Pergunta em aberto, a retomar: o que a demonstração precisa mostrar de logística entre os
+  prédios (fluxo de material, rotas, tempos ou só a visão geral).
