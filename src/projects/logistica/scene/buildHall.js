@@ -3,8 +3,8 @@ import { COLORS, addBox, mat, textTexture } from "./theme.js";
 import { HALL_DEFAULT, hallBounds, wallCutaway } from "./hallSize.js";
 
 // Galpão centrado na origem; o tamanho vem do layout (padrão 60 x 44 m).
-// Quatro paredes altas, com portão de hangar no centro do fundo e da frente e duas docas de
-// caminhão no fundo. Como numa maquete, a parede entre a câmera e o interior some (fica só o
+// Quatro paredes altas: portões de hangar nas pontas (esquerda e direita, o galpão é comprido em x),
+// duas docas de caminhão no fundo e porta de pessoal na frente. Como numa maquete, a parede entre a câmera e o interior some (fica só o
 // rodapé), então nenhuma parede esconde o hangar.
 // O piso e as marcações ficam sempre visíveis; paredes, portas e pilares vão para structureLayer.
 const WALL_HEIGHT = 8.5;
@@ -47,15 +47,15 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
     markings.add(m);
     return m;
   };
-  // Faixa de segurança tracejada em frente às docas (interrompida no vão do portão)
-  for (let x = minX + 1; x < maxX - 1; x += 1.6) if (Math.abs(x + 0.4) > doorHalf + 1) stripe(x + 0.4, minZ + 6.4, 0.8, 0.12);
-  // Portões do hangar: trilho escuro no piso e faixa amarela de área de manobra
+  // Faixa de segurança tracejada em frente às docas
+  for (let x = minX + 1; x < maxX - 1; x += 1.6) stripe(x + 0.4, minZ + 6.4, 0.8, 0.12);
+  // Portões do hangar (pontas): trilho escuro no piso e faixa amarela de área de manobra
   const railPaint = paint("#9aa3b2");
-  [[minZ, 1], [maxZ, -1]].forEach(([z, inward]) => {
-    stripe(0, z + inward * 0.35, hangarDoor.width, 0.16, railPaint);
-    stripe(0, z + inward * 1.6, hangarDoor.width + 1.2, 0.14);
-    stripe(-doorHalf - 0.6, z + inward * 0.9, 0.14, 1.4);
-    stripe(doorHalf + 0.6, z + inward * 0.9, 0.14, 1.4);
+  [[minX, 1], [maxX, -1]].forEach(([x, inward]) => {
+    stripe(x + inward * 0.35, 0, 0.16, hangarDoor.width, railPaint);
+    stripe(x + inward * 1.6, 0, 0.14, hangarDoor.width + 1.2);
+    stripe(x + inward * 0.9, -doorHalf - 0.6, 1.4, 0.14);
+    stripe(x + inward * 0.9, doorHalf + 0.6, 1.4, 0.14);
   });
   // Vagas demarcadas diante de cada doca
   DOCKS.forEach((x) => {
@@ -63,11 +63,11 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
     stripe(x + 1.9, minZ + 3.2, 0.1, 5.2);
     stripe(x, minZ + 5.8, 3.9, 0.1);
   });
-  // Faixa de pedestres junto à parede esquerda
+  // Faixa de pedestres saindo da porta de pessoal (centro da frente)
   const white = paint("#ffffff");
-  for (let i = 0; i < 7; i++) stripe(minX + 2.6, 4 + i * 0.7, 2.6, 0.34, white);
-  // Zona de recarga das empilhadeiras (canto esquerdo)
-  const zoneZ = maxZ - 9.5;
+  for (let i = 0; i < 7; i++) stripe(0, maxZ - 1 - i * 0.7, 2.6, 0.34, white);
+  // Zona de recarga das empilhadeiras (canto da frente à esquerda, fora do portão)
+  const zoneZ = maxZ - 2.8;
   const zone = stripe(minX + 4.2, zoneZ, 5, 3.6, paint("#bfe7cf"));
   zone.material.opacity = 0.75;
   [[minX + 1.7, zoneZ, 0.08, 3.6], [minX + 6.7, zoneZ, 0.08, 3.6], [minX + 4.2, zoneZ - 1.8, 5, 0.08], [minX + 4.2, zoneZ + 1.8, 5, 0.08]].forEach(
@@ -112,32 +112,48 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
 
   const hangarOpening = { c: 0, w: hangarDoor.width + 1.2, h: hangarDoor.height + 0.6 };
   const dockOpenings = DOCKS.map((x) => ({ c: x, w: 4.1, h: 4.55 }));
-  const openingsOf = { back: [hangarOpening, ...dockOpenings], front: [hangarOpening], left: [], right: [] };
+  const personOpening = { c: 0, w: 1.6, h: 2.6 };
+  const signSpace = { c: 0, w: 10.4, h: 0 }; // nervuras e pilares não cobrem o letreiro
+  const openingsOf = { back: dockOpenings, front: [personOpening], left: [hangarOpening], right: [hangarOpening] };
 
   // as quatro paredes, faixa azul no topo, nervuras e pilares por dentro
   [["back", minZ, 1], ["front", maxZ, -1]].forEach(([name, z, inward]) => {
     const g = sides[name];
     const openings = openingsOf[name];
     wallRun(g, true, z - inward * 0.2, minX - THICK, maxX + THICK, openings, H, wallMat, THICK);
+    const keepClear = name === "back" ? [...openings, signSpace] : openings;
     addBox(g, width + 0.5, 0.45, 0.5, 0, H + 0.05, z - inward * 0.2, blueMat, { radius: 0.08 });
     for (let x = minX + 1; x < maxX; x += 2) {
-      if (!clearOf(openings, x, 0.8)) continue;
+      if (!clearOf(keepClear, x, 0.8)) continue;
       addBox(g, 0.12, H - 0.8, 0.08, x, H / 2 - 0.2, z + inward * 0.04, ribMat, { radius: 0.02, cast: false });
     }
     let last = -Infinity;
     for (let x = minX + 4; x <= maxX - 4; x += 2) {
-      if (!clearOf(openings, x, 1.2) || x - last < 7) continue;
+      if (!clearOf(keepClear, x, 1.2) || x - last < 7) continue;
       last = x;
       addBox(g, 0.45, H, 0.45, x, H / 2, z + inward * 0.25, steelMat, { radius: 0.06 });
     }
-    hangarGate(g, z, inward);
   });
+  personDoor(sides.front, maxZ, -1);
   [["left", minX, 1], ["right", maxX, -1]].forEach(([name, x, inward]) => {
     const g = sides[name];
-    wallRun(g, false, x - inward * 0.2, minZ, maxZ, [], H, wallMat, THICK);
+    const openings = openingsOf[name];
+    wallRun(g, false, x - inward * 0.2, minZ, maxZ, openings, H, wallMat, THICK);
     addBox(g, 0.5, 0.45, depth + 0.5, x - inward * 0.2, H + 0.05, 0, blueMat, { radius: 0.08 });
-    for (let z = minZ + 4; z < maxZ - 2; z += 6) addBox(g, 0.1, 1.1, 4.4, x + inward * 0.02, H - 1.7, z, glassMat, { radius: 0.04, cast: false });
-    for (let z = minZ + 8; z < maxZ; z += 8) addBox(g, 0.45, H, 0.45, x + inward * 0.25, H / 2, z, steelMat, { radius: 0.06 });
+    // fita de janelas acima do portão e nas sobras de parede
+    for (let z = minZ + 4; z < maxZ - 2; z += 6) addBox(g, 0.1, 1.1, 4.4, x + inward * 0.02, H - 0.75, z, glassMat, { radius: 0.04, cast: false });
+    let lastZ = -Infinity;
+    for (let z = minZ + 4; z <= maxZ - 4; z += 2) {
+      if (!clearOf(openings, z, 0.4) || z - lastZ < 7) continue;
+      lastZ = z;
+      addBox(g, 0.45, H, 0.45, x + inward * 0.25, H / 2, z, steelMat, { radius: 0.06 });
+    }
+    // portão: construído como se fosse numa parede ao longo de x e girado para a ponta
+    const gate = new THREE.Group();
+    gate.position.set(x, 0, 0);
+    gate.rotation.y = (inward * Math.PI) / 2;
+    g.add(gate);
+    hangarGate(gate, 0, 1);
   });
 
   // Rodapé sempre visível (por dentro da parede): mantém o contorno quando a parede some.
@@ -146,7 +162,16 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
   [["back", minZ, 1], ["front", maxZ, -1]].forEach(([name, z, inward]) =>
     wallRun(plinth, true, z - inward * 0.2, minX - 0.36, maxX + 0.36, openingsOf[name], 0.7, wallMat, 0.34, false),
   );
-  [[minX, 1], [maxX, -1]].forEach(([x, inward]) => wallRun(plinth, false, x - inward * 0.2, minZ, maxZ, [], 0.7, wallMat, 0.34, false));
+  [["left", minX, 1], ["right", maxX, -1]].forEach(([name, x, inward]) => wallRun(plinth, false, x - inward * 0.2, minZ, maxZ, openingsOf[name], 0.7, wallMat, 0.34, false));
+
+  // Porta de pessoal: moldura azul, folha cinza e placa verde de saída
+  function personDoor(g, z, inward) {
+    const face = z - inward * 0.2;
+    [-1, 1].forEach((s) => addBox(g, 0.2, 2.6, 0.5, s * 0.7, 1.3, face, blueMat, { radius: 0.04 }));
+    addBox(g, 1.6, 0.2, 0.5, 0, 2.6, face, blueMat, { radius: 0.04 });
+    addBox(g, 1.2, 2.45, 0.08, 0, 1.23, face + inward * 0.12, mat("#dfe4ec", { roughness: 0.5 }), { radius: 0.02 });
+    addBox(g, 0.5, 0.22, 0.06, 0, 3.0, face + inward * 0.22, mat(COLORS.green, { roughness: 0.5 }), { radius: 0.03, cast: false });
+  }
 
   // Portão de hangar: viga azul com trilho, colunas e folhas deslizantes escalonadas com fita de janelas.
   function hangarGate(g, z, inward) {
@@ -194,15 +219,15 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
     back.add(plate);
   });
 
-  // Letreiro acima do portão do fundo
-  const signY = (hangarDoor.height + 0.6 + H) / 2 + 0.05;
+  // Letreiro no centro da parede do fundo
+  const signY = 5.4;
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.2, 1.28),
+    new THREE.PlaneGeometry(9, 1.6),
     new THREE.MeshBasicMaterial({ toneMapped: false, map: textTexture("HANGAR DIGITAL", { width: 1024, height: 182, bg: "#ffffff", fg: COLORS.blue, font: "800 104px Inter, system-ui, sans-serif", radius: 26 }) }),
   );
   sign.position.set(0, signY, minZ + 0.03);
   back.add(sign);
-  addBox(back, 0.42, 0.42, 0.06, -4.1, signY, minZ + 0.04, blueMat, { radius: 0.07, cast: false });
+  addBox(back, 0.5, 0.5, 0.06, -5.2, signY, minZ + 0.04, blueMat, { radius: 0.08, cast: false });
 
   return createCutaway(sides, glassMat);
 }

@@ -170,10 +170,10 @@ export function buildProps(scene, { reducedMotion = false, bounds = hallBounds(H
   props.add(parked);
 
   const charger = buildCharger();
-  charger.position.set(minX + 2.6, 0, maxZ - 11.1);
+  charger.position.set(minX + 2.6, 0, maxZ - 4.4);
   props.add(charger);
   const charging = buildForklift();
-  charging.position.set(minX + 4.6, 0, maxZ - 9.4);
+  charging.position.set(minX + 4.6, 0, maxZ - 2.7);
   charging.rotation.y = -Math.PI / 2;
   props.add(charging);
 

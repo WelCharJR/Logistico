@@ -2,24 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HALL_DEFAULT, hallBounds, hangarDoorWidth, minHallFor, sanitizeHall, wallCutaway } from "./hallSize.js";
 
-test("docas: só duas, uma em cada lado, fora do portão do hangar", () => {
+test("docas: só duas, uma em cada lado do letreiro, no fundo", () => {
   for (const width of [40, 60, 100, 160]) {
     const b = hallBounds({ width, depth: 44 });
     assert.equal(b.docks.length, 2);
     assert.equal(b.docks[0], -b.docks[1]);
-    // a doca (3,4 m + moldura) não encosta no portão central
-    assert.ok(Math.abs(b.docks[0]) - 2.2 > b.hangarDoor.width / 2 + 0.5, "largura " + width);
+    assert.ok(Math.abs(b.docks[0]) > 9, "longe do letreiro, largura " + width);
   }
   const b = hallBounds(HALL_DEFAULT);
   assert.deepEqual([b.minX, b.maxX, b.minZ, b.maxZ], [-30, 30, -22, 22]);
   assert.deepEqual(b.docks, [-22, 22]);
 });
 
-test("portão do hangar: proporcional à largura, com limites", () => {
-  assert.equal(hangarDoorWidth(60), 28);
-  assert.equal(hangarDoorWidth(40), 18);
-  assert.equal(hangarDoorWidth(160), 48);
-  assert.equal(hallBounds(HALL_DEFAULT).hangarDoor.width, 28);
+test("portão do hangar nas pontas: proporcional à profundidade, deixando 6 m de cada lado", () => {
+  assert.equal(hangarDoorWidth(44), 30);
+  assert.equal(hangarDoorWidth(30), 18);
+  for (const depth of [30, 44, 56, 90, 120]) assert.ok(hangarDoorWidth(depth) <= depth - 12, "profundidade " + depth);
+  assert.equal(hallBounds(HALL_DEFAULT).hangarDoor.width, 30);
 });
 
 test("corte das paredes: some a que fica entre a câmera e o interior", () => {

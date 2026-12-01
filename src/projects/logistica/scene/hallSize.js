@@ -19,18 +19,19 @@ export function sanitizeHall(hall) {
   return { width: pick(hall?.width, "width"), depth: pick(hall?.depth, "depth") };
 }
 
-// Portão de hangar (folhas deslizantes) no centro do fundo e da frente: ~45% da largura, 18 a 48 m.
-export function hangarDoorWidth(width) {
-  return clamp(even(width * 0.45), [18, 48]);
+// Portões de hangar (folhas deslizantes) nas pontas do galpão (paredes esquerda e direita):
+// ~66% da profundidade, deixando pelo menos 6 m de parede de cada lado.
+export function hangarDoorWidth(depth) {
+  return Math.max(16, Math.min(even(depth * 0.66), depth - 12));
 }
 
-// Bordas centradas na origem, portão central e as duas docas de caminhão na parede do fundo
-// (uma em cada lado, a 8 m dos cantos).
+// Bordas centradas na origem, portões nas pontas e as duas docas de caminhão na parede do fundo
+// (uma em cada lado do letreiro, a 8 m dos cantos).
 export function hallBounds(hall) {
   const { width, depth } = sanitizeHall(hall);
   const half = width / 2;
   const docks = [-(half - 8), half - 8];
-  return { width, depth, minX: -half, maxX: half, minZ: -depth / 2, maxZ: depth / 2, docks, hangarDoor: { width: hangarDoorWidth(width), height: 6.2 } };
+  return { width, depth, minX: -half, maxX: half, minZ: -depth / 2, maxZ: depth / 2, docks, hangarDoor: { width: hangarDoorWidth(depth), height: 6.2 } };
 }
 
 // Paredes em corte, como numa maquete: a parede entre a câmera e o interior some (0), as outras

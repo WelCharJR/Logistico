@@ -1,7 +1,9 @@
-import { useRef, useState } from "react";
-import { Download, FlaskConical, LayoutGrid, Package, Plane, Upload, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ChevronRight, Download, FlaskConical, LayoutGrid, Package, Plane, Search, Upload, X } from "lucide-react";
+import { groupInventory } from "../data/inventoryGroups.js";
 
-// Gaveta "Materiais": cadastro de itens, backup e lista completa do estoque.
+// Gaveta "Materiais": cadastro de itens, backup e estoque agrupado por material (as caixas de cada
+// material só aparecem ao abrir o grupo).
 export default function InventoryDrawer({ layout, viewOnly, onClose, onAddItem, onRemoveItem, onExportBackup, onImportBackup, onDemoStock, onDemoContents, onDemoAreas, onOpenKanban }) {
   // Botões de exemplo pedem um segundo clique: "stock" | "contents" | null
   const [confirmDemo, setConfirmDemo] = useState(null);
@@ -47,7 +49,18 @@ export default function InventoryDrawer({ layout, viewOnly, onClose, onAddItem, 
   const [qty, setQty] = useState("10");
   const [unit, setUnit] = useState("un");
   const [slotChoice, setSlotChoice] = useState("next");
-  const inventory = layout.kanbans.flatMap((kanban) => kanban.slots.filter((slot) => slot.code).map((slot) => ({ kanban, slot })));
+  const [filter, setFilter] = useState("");
+  const [expanded, setExpanded] = useState(() => new Set());
+  const groups = useMemo(() => groupInventory(layout.kanbans, filter), [layout.kanbans, filter]);
+  const boxCount = groups.reduce((n, g) => n + g.boxes.length, 0);
+  const toggleGroup = (code) =>
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
+  const where = (ids) => (ids.length > 3 ? ids.slice(0, 3).join(", ") + " +" + (ids.length - 3) : ids.join(", "));
   const submitItem = (e) => {
     e.preventDefault();
     if (!code.trim()) return;
@@ -174,36 +187,62 @@ export default function InventoryDrawer({ layout, viewOnly, onClose, onAddItem, 
             )}
         </div>
 
-        <span className="log-eyebrow">Estoque · {inventory.length} caixas</span>
+        <div className="log-inv-top">
+          <span className="log-eyebrow">
+            Estoque · {groups.length} {groups.length === 1 ? "material" : "materiais"} em {boxCount} {boxCount === 1 ? "caixa" : "caixas"}
+          </span>
+          <label className="log-inv-filter">
+            <Search size={14} aria-hidden="true" />
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtrar" aria-label="Filtrar materiais" />
+          </label>
+        </div>
         <div className="log-inventory">
-          {inventory.length ? (
-            inventory.map(({ kanban, slot }) => (
-              <div
-                key={kanban.id + slot.id}
-                className="log-inv-row"
-                data-leaving={leaving.has(kanban.id + slot.id) || undefined}
-                onTransitionEnd={(e) => e.target === e.currentTarget && leaving.has(kanban.id + slot.id) && finishRemove(kanban.id, slot.id)}
-              >
-                <div className="log-inv-cols">
-                <button className="log-inv-main" onClick={() => onOpenKanban(kanban.id, slot.id)}>
-                  <b>{slot.code}</b>
-                  <small>
-                    {slot.name || "Sem descrição"} · {kanban.id} · {slot.id}
-                  </small>
-                </button>
-                <em>
-                  {slot.qty} {slot.unit}
-                </em>
-                {!viewOnly && (
-                  <button className="log-inv-remove" aria-label={"Remover " + slot.code + " de " + slot.id} onClick={() => startRemove(kanban.id, slot.id)} disabled={leaving.has(kanban.id + slot.id)}>
-                    <X size={14} />
+          {groups.length ? (
+            groups.map((g) => {
+              const open = expanded.has(g.code) || (filter.trim() && groups.length === 1);
+              return (
+                <div className={"log-inv-group" + (open ? " open" : "")} key={g.code}>
+                  <button className="log-inv-head" aria-expanded={!!open} onClick={() => toggleGroup(g.code)}>
+                    <ChevronRight size={15} className="log-inv-chev" aria-hidden="true" />
+                    <span>
+                      <b>{g.code}</b>
+                      <small>
+                        {g.name || "Sem descrição"} · {g.boxes.length} {g.boxes.length === 1 ? "caixa" : "caixas"} em {where(g.kanbans)}
+                      </small>
+                    </span>
+                    <em>{g.mixedUnits ? "várias unid." : g.qty + " " + g.unit}</em>
                   </button>
-                )}
+                  {open && (
+                    <div className="log-inv-boxes">
+                      {g.boxes.map(({ kanban, slot }) => (
+                        <div
+                          key={kanban.id + slot.id}
+                          className="log-inv-row"
+                          data-leaving={leaving.has(kanban.id + slot.id) || undefined}
+                          onTransitionEnd={(e) => e.target === e.currentTarget && leaving.has(kanban.id + slot.id) && finishRemove(kanban.id, slot.id)}
+                        >
+                          <div className="log-inv-cols">
+                            <button className="log-inv-main" onClick={() => onOpenKanban(kanban.id, slot.id)} title="Abrir a caixa no kanban">
+                              <span className="log-code">{kanban.id}</span> <span>Caixa {slot.id}</span>
+                            </button>
+                            <em>
+                              {slot.qty} {slot.unit}
+                            </em>
+                            {!viewOnly && (
+                              <button className="log-inv-remove" aria-label={"Remover " + slot.code + " de " + kanban.id + " " + slot.id} onClick={() => startRemove(kanban.id, slot.id)} disabled={leaving.has(kanban.id + slot.id)}>
+                                <X size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))
+              );
+            })
           ) : (
-            <p className="log-empty">Nenhum material cadastrado.</p>
+            <p className="log-empty">{filter.trim() ? "Nenhum material com esse filtro." : "Nenhum material cadastrado."}</p>
           )}
         </div>
       </aside>

@@ -50,7 +50,9 @@ export default function HallSizeCard({ layout, onApply, onClose }) {
           <span>
             {label} <b>{size[key]} m</b>
           </span>
-          <input type="range" min={HALL_LIMITS[key][0]} max={HALL_LIMITS[key][1]} step="2" value={size[key]} onChange={(e) => set(key, e.target.value)} />
+          {/* a barra começa no mínimo que cabe o layout: o trilho inteiro arrasta */}
+          <input type="range" min={min[key]} max={HALL_LIMITS[key][1]} step="2" value={size[key]} onChange={(e) => set(key, e.target.value)} />
+          <small>{min[key] > HALL_LIMITS[key][0] ? "Mínimo " + min[key] + " m: há itens perto da borda" : "Mínimo " + HALL_LIMITS[key][0] + " m"}</small>
         </label>
       ))}
 
