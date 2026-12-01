@@ -1,0 +1,6 @@
+/* percentual de ocupação: número, não selo (o status de estoque continua com cor) */
+.log-pill.high, .log-pill.mid, .log-pill.low { min-width: 40px; justify-content: flex-end; padding: 0; background: transparent; font-family: var(--mono); font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.log-pill.high { color: var(--green); }
+.log-pill.mid { color: var(--ink); }
+.log-pill.low { color: var(--muted); }
+

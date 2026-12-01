@@ -1,0 +1,17 @@
+/* Busca: favoritar, favoritos e recentes */
+.log-search-fav { display: grid; place-items: center; width: 24px; height: 24px; margin-right: 2px; border: 0; border-radius: 6px; background: transparent; color: var(--faint); flex: none; transition: color 150ms ease, transform 160ms var(--ease-out); }
+.log-search-fav:active { transform: scale(0.9); }
+.log-search-fav.on { color: #e0a100; }
+.log-search-fav.on svg { fill: currentColor; }
+@media (hover: hover) and (pointer: fine) { .log-search-fav:hover { color: #e0a100; } }
+.log-search-memory { gap: 4px; }
+.log-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 8px; }
+.log-chip { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 12.5px; font-weight: 500; color: var(--ink); transition: background-color 150ms ease, transform 160ms var(--ease-out); }
+.log-chip:active { transform: scale(0.97); }
+.log-chip-star { color: #e0a100; fill: currentColor; }
+.log-search-results > button.log-recent { grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 7px 8px; font-size: 13px; color: var(--ink); }
+.log-search-results > button.log-recent svg { color: var(--faint); }
+@media (hover: hover) and (pointer: fine) { .log-chip:hover { background: var(--blue-soft); } }
+.log-rail button:disabled { opacity: 0.35; cursor: default; }
+.log-search .log-chip, .log-search .log-recent { color: var(--ink); }
+

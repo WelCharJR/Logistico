@@ -1,0 +1,5 @@
+/* Chave de dados de teste (só em desenvolvimento) */
+.log-dev-toggle { position: fixed; left: 50%; bottom: 10px; z-index: 100; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: #e4e6ea; font: 12px system-ui, sans-serif; }
+.log-dev-toggle button { padding: 4px 10px; border: 0; border-radius: 6px; background: transparent; color: #444; font: inherit; }
+.log-dev-toggle button.on { background: #fff; color: #111; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
+

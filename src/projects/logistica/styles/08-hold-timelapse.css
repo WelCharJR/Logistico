@@ -1,0 +1,15 @@
+/* Segurar para confirmar (remover área/caminho): a faixa enche em 2 s; soltar desfaz em 200 ms */
+.log-hold { position: relative; overflow: hidden; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; }
+.log-hold-fill { position: absolute; inset: 0; z-index: -1; background: #f8c9c9; clip-path: inset(0 100% 0 0); transition: clip-path 200ms var(--ease-out); }
+.log-hold.holding .log-hold-fill { clip-path: inset(0 0 0 0); transition: clip-path 2s linear; }
+.log-hold-label { display: inline-flex; align-items: center; gap: 7px; }
+
+/* Timelapse da montagem (card da área) */
+.log-timelapse { margin: 4px 0 8px; }
+.log-timelapse-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted, #5b6474); margin-bottom: 6px; }
+.log-timelapse-head b { color: var(--ink); }
+.log-btn.small { padding: 4px 9px; font-size: 12px; min-height: 0; }
+.log-timelapse-bar { position: relative; height: 8px; border-radius: 99px; background: #e6ebf3; overflow: hidden; }
+.log-timelapse-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #b3c26b, #c5ccd5 55%, #2f55e4); width: 100%; border-radius: 99px; transition: clip-path 100ms linear; }
+.log-timelapse-bar span { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; opacity: 0.9; }
+

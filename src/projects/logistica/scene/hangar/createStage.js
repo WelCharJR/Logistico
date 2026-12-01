@@ -1,0 +1,127 @@
+import * as THREE from "three";
+import { buildHall } from "./buildHall.js";
+import { buildKanban } from "./buildKanban.js";
+import { buildProps } from "./buildProps.js";
+import { createDragFx } from "./buildDragFx.js";
+import { CONTENTS_LAYER } from "./binModel.js";
+import { COLORS } from "../core/theme.js";
+import { createDayNight } from "../core/dayNight.js";
+import { HALL_DEFAULT, hallBounds } from "../../domain/hangar/hallSize.js";
+
+export const DEFAULT_VIEW = { x: 1, z: -7, radius: 52, angle: 0.63 };
+
+// Quanto o galpão é maior que o padrão: usado para afastar a câmera e escalar névoa e sombra.
+export const hallScale = (hall) => {
+  const { width, depth } = hallBounds(hall);
+  return Math.max(1, width / HALL_DEFAULT.width, depth / HALL_DEFAULT.depth);
+};
+export const overviewFor = (hall) => {
+  const k = hallScale(hall);
+  return { ...DEFAULT_VIEW, z: DEFAULT_VIEW.z * k, radius: DEFAULT_VIEW.radius * k };
+};
+
+// Palco da cena: renderizador, cena, câmera, luzes, grade, camadas, galpão, enfeites, dia e noite
+// e as estantes. Devolve tudo o que as partes da cena compartilham; o que muda durante o uso
+// (caixa sob o mouse etc.) fica em stage.state.
+export function createStage(host, layout, { showStructure, showGrid }) {
+  const bounds = hallBounds(layout.hall);
+  const k = hallScale(layout.hall);
+  const overviewView = overviewFor(layout.hall);
+  const maxRadius = 100 * k;
+  const scene = new THREE.Scene();
+  const previewGroup = new THREE.Group();
+  scene.add(previewGroup);
+  scene.background = new THREE.Color(COLORS.sky);
+  scene.fog = new THREE.Fog(COLORS.sky, 110 * k, 230 * k);
+  // Câmera com abertura pequena: perspectiva quase isométrica, como uma maquete.
+  const camera = new THREE.PerspectiveCamera(30, host.clientWidth / host.clientHeight, 0.5, 400 * k);
+  camera.layers.enable(CONTENTS_LAYER); // peças dentro das caixas (fora do raycast)
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(host.clientWidth, host.clientHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.localClippingEnabled = true; // timelapse da montagem corta a peça com planos
+  host.appendChild(renderer.domElement);
+
+  // Luz do céu + sol com sombra suave + luz de preenchimento sem sombra.
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xc4cee0, 1.9);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 2.6);
+  sun.position.set(-22 * k, 38 * k, 26 * k);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  Object.assign(sun.shadow.camera, { left: -bounds.width / 2 - 18, right: bounds.width / 2 + 18, top: bounds.depth / 2 + 18, bottom: -bounds.depth / 2 - 18, near: 1, far: 140 * k });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 4;
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xdfe7ff, 0.7);
+  fill.position.set(30, 18, -10);
+  scene.add(fill);
+
+  const gridLayer = new THREE.Group();
+  scene.add(gridLayer);
+  const grid = new THREE.GridHelper(bounds.width, bounds.width, "#b6c3db", "#d9e0ec");
+  grid.scale.z = bounds.depth / bounds.width;
+  grid.position.y = 0.008;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.7;
+  grid.material.depthWrite = false;
+  gridLayer.add(grid);
+  const structureLayer = new THREE.Group();
+  structureLayer.visible = showStructure;
+  scene.add(structureLayer);
+  gridLayer.visible = showGrid;
+  const layers = { structure: structureLayer, grid: gridLayer };
+  const hall = buildHall(scene, structureLayer, bounds);
+  const hasMatchMedia = typeof window.matchMedia === "function";
+  const media = (query) => hasMatchMedia && window.matchMedia(query).matches;
+  const reducedMotion = media("(prefers-reduced-motion: reduce)");
+  const props = buildProps(scene, { reducedMotion, bounds });
+  const dayNight = createDayNight({ scene, renderer, sun, hemi, fill, bounds, k, structureLayer, reducedMotion });
+  structureLayer.add(props.group); // enfeites somem junto com a estrutura
+  const kanbanMeshes = new Map();
+  const slotGroups = [];
+  layout.kanbans.forEach((k) => {
+    const group = buildKanban(k);
+    group.traverse((object) => { if (object.userData.slotId) slotGroups.push(object); });
+    scene.add(group);
+    kanbanMeshes.set(k.id, group);
+  });
+  const dragFx = createDragFx(scene);
+  // Esmaecimento e nível de detalhe percorrem as estantes a cada quadro.
+  const racks = [...kanbanMeshes.values()];
+
+  return {
+    host,
+    scene,
+    camera,
+    renderer,
+    bounds,
+    k,
+    overviewView,
+    maxRadius,
+    layers,
+    hall,
+    props,
+    dayNight,
+    kanbanMeshes,
+    racks,
+    slotGroups,
+    previewGroup,
+    dragFx,
+    reducedMotion,
+    hoverEnabled: !hasMatchMedia || media("(hover: hover)"),
+    // Áreas e caminhos desenhados (preenchidos pela camada desenhada; a abertura e o mouse leem).
+    drawnById: new Map(), // "area:A-1" -> { key, root }
+    drawnMeshes: [],
+    lifts: new Map(), // id do kanban -> pegar/soltar em andamento
+    raycaster: new THREE.Raycaster(),
+    state: {
+      hoveredSlot: null, // caixa sob o mouse (o mouse escreve; o quadro e window.__hangar leem)
+    },
+  };
+}

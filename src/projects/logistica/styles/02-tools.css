@@ -1,0 +1,36 @@
+/* ---------- indicadores ---------- */
+.log-kpis { position: absolute; z-index: 5; top: calc(var(--gap) + 72px); left: var(--gap); display: flex; gap: 10px; pointer-events: none; }
+.log-kpi { pointer-events: auto; display: flex; align-items: center; gap: 11px; min-width: 168px; padding: 11px 16px 11px 11px; background: var(--card); backdrop-filter: blur(10px); border-radius: 14px; box-shadow: var(--shadow); }
+.log-kpi-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--blue-soft); color: var(--blue); }
+.log-kpi small { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+.log-kpi b { display: block; margin: 0 0 2px; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.005em; line-height: 1.15; }
+.log-kpi em { display: block; font-style: normal; font-size: 10.5px; color: var(--faint); }
+.log-kpi-bar { display: block; width: 96px; height: 5px; margin-top: 5px; border-radius: 99px; background: #e8edf6; overflow: hidden; }
+.log-kpi-bar i, .log-bar i, .log-row-bar i { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--blue); transition: clip-path 250ms var(--ease-out); }
+
+/* ---------- trilhos de ferramentas ---------- */
+.log-rail { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--card); backdrop-filter: blur(10px); border-radius: 14px; box-shadow: var(--shadow); }
+.log-rail button { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); transition: background-color 0.15s, color 0.15s; }
+.log-rail button:hover { background: #f1f4fa; color: var(--ink); }
+.log-rail button.active { background: var(--blue); color: #fff; }
+.log-rail button.active.soft { background: var(--blue-soft); color: var(--blue); box-shadow: none; }
+.log-rail button span { position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%) translateX(-4px); padding: 5px 8px; border-radius: 7px; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .log-rail button:hover span { opacity: 1; transform: translateY(-50%); } }
+.log-rail-sep { display: block; height: 1px; margin: 2px 6px; background: var(--line); }
+.log-tools { top: calc(var(--gap) + 160px); left: var(--gap); }
+.log-view-rail { top: calc(var(--gap) + 72px); right: calc(var(--gap) + 340px + 12px); }
+
+/* ---------- painel de desenho ---------- */
+.log-draw-card { position: absolute; z-index: 6; top: calc(var(--gap) + 160px); left: calc(var(--gap) + 64px); width: 236px; display: grid; gap: 9px; padding: 14px; background: var(--card); backdrop-filter: blur(10px); border-radius: var(--radius); box-shadow: var(--shadow); }
+.log-draw-card p { margin: 0; font-size: 12px; color: var(--muted); }
+.log-path-type { height: 36px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 12.5px; }
+.log-draft-points { display: flex; flex-direction: column; gap: 3px; max-height: 130px; overflow: auto; font-size: 12px; font-weight: 600; }
+.log-draft-points small { font-weight: 500; color: var(--muted); }
+.log-draw-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.log-draw-actions .log-btn { padding: 0 8px; }
+
+.log-key-help { position: absolute; z-index: 4; left: 50%; bottom: calc(var(--gap) + 150px); transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; background: rgba(29, 36, 51, 0.78); color: #fff; font-size: 11.5px; font-weight: 500; white-space: nowrap; pointer-events: none; }
+.log-crosshair { position: absolute; z-index: 6; width: 14px; height: 14px; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; background: var(--blue); box-shadow: 0 2px 8px rgba(24, 39, 75, 0.35); pointer-events: none; }
+.log-crosshair i { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); border: 1.5px solid var(--blue); border-radius: 50%; opacity: 0.5; }
+.log-crosshair span { position: absolute; left: 20px; top: -12px; padding: 4px 8px; border-radius: 7px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; }
+

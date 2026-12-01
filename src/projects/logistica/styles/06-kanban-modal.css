@@ -1,0 +1,42 @@
+/* ---------- modal do kanban ---------- */
+.kanban-backdrop { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; overflow: auto; background: rgba(29, 36, 51, 0.35); backdrop-filter: blur(3px); animation: log-fade 200ms var(--ease-out); }
+.kanban-modal { width: min(1180px, 100%); max-height: 100%; overflow: auto; background: #fff; color: var(--ink); border-radius: 20px; box-shadow: 0 30px 80px rgba(24, 39, 75, 0.3); animation: log-pop 0.25s cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes log-pop { from { transform: translateY(10px) scale(0.98); opacity: 0; } }
+.kanban-modal > header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.kanban-modal > header h2 { margin: 4px 0; font-size: 20px; font-weight: 600; }
+.kanban-modal > header small { color: var(--muted); font-size: 12px; }
+.kanban-modal > header button { flex: none; height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; font-weight: 500; }
+.kanban-modal > header button:hover { border-color: var(--blue); color: var(--blue); }
+.kanban-inspect-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; padding: 18px; }
+.kanban-rack { min-width: 0; overflow: auto; padding: 14px; border-radius: 14px; background: #f4f6fa; border: 1px solid var(--line); }
+.kanban-columns { display: grid; grid-template-columns: repeat(10, minmax(56px, 1fr)); gap: 7px; min-width: 650px; perspective: 900px; }
+.kanban-bin { min-width: 0; min-height: 78px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding: 7px 6px; background: var(--blue); color: #fff; border: 1px solid #2849c9; border-radius: 8px; box-shadow: 0 1px 2px rgba(24, 39, 75, 0.12); text-align: left; transform: translateY(0) rotateX(0); transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms ease; }
+.kanban-bin b { font-family: var(--mono); font-size: 10px; font-weight: 500; color: #2a2100; background: var(--yellow); border-radius: 4px; padding: 1px 5px; }
+.kanban-bin span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 10.5px; font-weight: 500; }
+.kanban-bin small { font-size: 9.5px; opacity: 0.85; }
+.kanban-bin.empty { background: #fff; border-color: var(--line-strong); color: var(--faint); box-shadow: none; }
+.kanban-bin.empty b { background: #eef2f8; color: var(--muted); }
+.kanban-bin.selected { outline: 3px solid var(--yellow); outline-offset: 1px; }
+.kanban-bin.search-hit { outline: 3px solid var(--yellow); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .kanban-bin:hover { transform: translateY(-3px) rotateX(3deg) scale(1.03); box-shadow: 0 6px 14px rgba(24, 39, 75, 0.18); } }
+.kanban-bin.stock-low { box-shadow: inset 0 -4px 0 #f2b51d, 0 1px 2px rgba(24, 39, 75, 0.12); }
+.kanban-bin.stock-out { background: #7f95de; box-shadow: inset 0 -4px 0 #e5484d; }
+.kanban-bin.stock-unknown { box-shadow: inset 0 -4px 0 #98a2b3, 0 1px 2px rgba(24, 39, 75, 0.12); }
+.log-stock-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.log-stock-row small { font-size: 11.5px; color: var(--muted); }
+.log-stock-row button { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; font-size: 12px; font-weight: 500; color: var(--ink); }
+.log-stock-row button:hover { border-color: var(--blue); color: var(--blue); }
+.log-stock-badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.log-stock-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.tone-green .log-stock-badge, .log-stock-badge.tone-green { background: #e5f6ec; color: #16884a; }
+.tone-amber .log-stock-badge, .log-stock-badge.tone-amber { background: #fff4d6; color: #a86b00; }
+.tone-red .log-stock-badge, .log-stock-badge.tone-red { background: #ffe8e8; color: #d1343a; }
+.tone-gray .log-stock-badge, .log-stock-badge.tone-gray { background: #eef1f5; color: #5d6778; }
+.kanban-slot-editor { display: flex; flex-direction: column; gap: 11px; padding: 16px; border-radius: 14px; background: #f4f7fc; }
+.kanban-slot-editor h3 { margin: -2px 0 2px; font-size: 17px; font-weight: 600; color: var(--blue); }
+.kanban-slot-editor label { display: grid; gap: 5px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.kanban-slot-editor input { width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+.kanban-slot-editor input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47, 85, 228, 0.12); }
+.kanban-slot-editor input:disabled { background: #f4f7fc; color: var(--muted); }
+.kanban-slot-editor > small { margin-top: auto; color: var(--muted); font-size: 11px; line-height: 1.5; }
+
