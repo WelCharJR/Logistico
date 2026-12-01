@@ -1,5 +1,6 @@
 import { emptySlots } from "../domain/hangar/layout.js";
-import { hallBounds, sanitizeHall } from "../domain/hangar/hallSize.js";
+import { hallBounds } from "../domain/hangar/hallSize.js";
+import { makeBackup, readBackup } from "../domain/factory/backup.js";
 import { demoStock } from "../domain/stock/stock.js";
 import { demoHangar } from "../domain/demo/demoContents.js";
 import { demoAreas } from "../domain/demo/demoAreas.js";
@@ -8,6 +9,8 @@ import { demoAreas } from "../domain/demo/demoAreas.js";
 export function useHangarActions({
   layout,
   setLayout,
+  factory,
+  replaceFactory,
   setNotice,
   viewOnly,
   setSelected,
@@ -39,25 +42,23 @@ export function useHangarActions({
     setLayout((p) => ({ ...p, kanbans: p.kanbans.map((k) => k.id === id ? { ...k, rotation: ((k.rotation || 0) + delta + 360) % 360 } : k) }));
   };
   const exportBackup = () => {
-    const backup = { format: "hangar-logistica", version: 1, exportedAt: new Date().toISOString(), layout };
+    const now = new Date();
+    const backup = makeBackup(factory, now);
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "backup-hangar-" + new Date().toISOString().slice(0, 10) + ".json";
+    link.download = "backup-fabrica-" + now.toISOString().slice(0, 10) + ".json";
     link.click();
     URL.revokeObjectURL(url);
-    setNotice("Backup do hangar exportado.");
+    setNotice("Backup da fábrica exportado.");
   };
   const importBackup = async (file) => {
     if (viewOnly) return;
     try {
-      const backup = JSON.parse(await file.text());
-      const data = backup?.format === "hangar-logistica" && backup?.version === 1 ? backup.layout : null;
-      const valid = data && Array.isArray(data.kanbans) && Array.isArray(data.areas) && Array.isArray(data.paths)
-        && data.kanbans.every((k) => typeof k.id === "string" && typeof k.name === "string" && Number.isFinite(k.x) && Number.isFinite(k.z) && Array.isArray(k.slots) && k.slots.length === 60);
-      if (!valid) throw new Error("Arquivo inválido");
+      const restored = readBackup(JSON.parse(await file.text()));
+      if (!restored) throw new Error("Arquivo inválido");
       viewRef.current = { reset: true };
-      setLayout({ ...data, hall: sanitizeHall(data.hall), kanbans: data.kanbans.map((k) => ({ ...k, rotation: Number(k.rotation) || 0 })) });
+      replaceFactory(restored);
       setSelected(null);
       setInspectedKanban(null);
       setNotice("Backup restaurado. Os dados foram salvos neste navegador.");

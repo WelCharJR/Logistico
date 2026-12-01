@@ -1,4 +1,5 @@
 export const KEY = "logistica-hangar-v1";
+export const FACTORY_KEY = "logistica-fabrica-v2";
 export const ROWS = ["A", "B", "C", "D", "E", "F"];
 export const COLS = 10;
 export const pathTypes = {

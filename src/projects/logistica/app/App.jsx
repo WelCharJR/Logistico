@@ -24,6 +24,7 @@ import { useHangarNav } from "./useHangarNav.js";
 import { useHangarActions } from "./useHangarActions.js";
 import { useDrawingTools } from "./useDrawingTools.js";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts.js";
+import { useScreenPrefs } from "./useScreenPrefs.js";
 
 // Tela do hangar: estado da tela, ligação dos hooks (app/use*.js) com a cena 3D e os cards.
 export default function Logistica() {
@@ -31,13 +32,10 @@ export default function Logistica() {
   // ?data=worst|empty|one|many (só em desenvolvimento): dados de teste no lugar do layout salvo
   const [devData] = useState(devDataset);
   const [notice, setNotice] = useState("");
-  const { layout, setLayout, stepHistory, canUndo, canRedo } = useLayoutStore({ devData, setNotice });
+  const { layout, setLayout, stepHistory, canUndo, canRedo, factory, replaceFactory } = useLayoutStore({ devData, setNotice });
   const [selected, setSelected] = useState(null);
   const [viewOnly, setViewOnly] = useState(false);
   const viewOnlyRef = useRef(false);
-  const [showStructure, setShowStructure] = useState(true);
-  const [showGrid, setShowGrid] = useState(true);
-  const layerRefs = useRef({});
   const zoomRef = useRef(() => {});
   const focusRef = useRef(() => {});
   const viewRef = useRef(null);
@@ -65,19 +63,7 @@ export default function Logistica() {
   const openSlotRef = useRef(null);
   // Kanban selecionado: a cena nunca esmaece essa estante.
   const selectedRef = useRef(null);
-  // Dia e noite (dia, noite ou ciclo).
-  const [dayMode, setDayMode] = useState("day");
-  // Tela limpa: a ajuda abre sozinha só na primeira visita; a lista fica recolhida até pedir.
-  const [helpOpen, setHelpOpen] = useState(() => {
-    try { return !localStorage.getItem("logistico:help-seen"); } catch { return false; }
-  });
-  const closeHelp = () => {
-    setHelpOpen(false);
-    try { localStorage.setItem("logistico:help-seen", "1"); } catch { /* navegador sem armazenamento: só fecha */ }
-  };
-  const [listOpen, setListOpen] = useState(false);
-  const dayModeRef = useRef("day");
-  dayModeRef.current = dayMode;
+  const { dayMode, setDayMode, dayModeRef, helpOpen, setHelpOpen, closeHelp, listOpen, setListOpen, showStructure, setShowStructure, showGrid, setShowGrid, layerRefs, toggleLayer } = useScreenPrefs();
   const { query, changeQuery, searchResults, searchGroups, xrayRef, searchMemory, toggleFav, pickResult, pickFromList } = useMaterialSearch({
     layout, setSelected, setSelectedSlotId, setFocusedSlotId, setNotice, focusRef, openSlotRef,
   });
@@ -91,7 +77,7 @@ export default function Logistica() {
   const { grid, stockByKanban, skipped, targetArea, navTerm } = nav;
 
   const actions = useHangarActions({
-    layout, setLayout, setNotice, viewOnly, setSelected, inspectedKanban, setInspectedKanban,
+    layout, setLayout, factory, replaceFactory, setNotice, viewOnly, setSelected, inspectedKanban, setInspectedKanban,
     selectedSlotId, setSelectedSlotId, setFocusedSlotId, setInventoryOpen, focusRef, viewRef, resetView,
   });
   const { addKanban, rotateKanban, renameKanban, openKanban, closeKanban, updateSlot, addItem, removeItem } = actions;
@@ -132,10 +118,6 @@ export default function Logistica() {
   useEffect(() => {
     if (focusedSlotId) document.getElementById("slot-" + focusedSlotId)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [focusedSlotId, inspectedKanban]);
-  const toggleLayer = (name, setter, value) => {
-    if (layerRefs.current[name]) layerRefs.current[name].visible = !value;
-    setter(!value);
-  };
   return (
     <div className={viewOnly ? "log-app log-view-only" : "log-app"}>
       <TopBar

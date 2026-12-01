@@ -1,4 +1,4 @@
-import { KEY, ROWS, COLS } from "../constants.js";
+import { ROWS, COLS } from "../constants.js";
 import { HALL_DEFAULT, hallBounds, sanitizeHall } from "./hallSize.js";
 import { demoAreas } from "../demo/demoAreas.js";
 
@@ -44,7 +44,7 @@ export function makeSlots(items = []) {
   });
   return slots;
 }
-const initial = {
+export const initialLayout = {
   kanbans: [
     {
       id: "K-01",
@@ -82,27 +82,21 @@ const initial = {
   hall: { ...HALL_DEFAULT },
 };
 
-export function loadLayout() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    if (!saved) return initial;
-    return {
-      ...saved,
-      kanbans: (saved.kanbans || []).map((k) => {
-        const savedSlots = Array.isArray(k.slots)
-          ? emptySlots().map((empty) => k.slots.find((slot) => slot.id === empty.id) || empty)
-          : null;
-        const { items, ...kanban } = k;
-        return {
-          ...kanban,
-          slots: savedSlots?.some((slot) => slot.code) ? savedSlots : makeSlots(items || []),
-        };
-      }),
-      areas: saved.areas || [],
-      paths: saved.paths || [],
-      hall: sanitizeHall(saved.hall),
-    };
-  } catch {
-    return initial;
-  }
+export function normalizeLayout(saved) {
+  return {
+    ...saved,
+    kanbans: (saved.kanbans || []).map((k) => {
+      const savedSlots = Array.isArray(k.slots)
+        ? emptySlots().map((empty) => k.slots.find((slot) => slot.id === empty.id) || empty)
+        : null;
+      const { items, ...kanban } = k;
+      return {
+        ...kanban,
+        slots: savedSlots?.some((slot) => slot.code) ? savedSlots : makeSlots(items || []),
+      };
+    }),
+    areas: saved.areas || [],
+    paths: saved.paths || [],
+    hall: sanitizeHall(saved.hall),
+  };
 }

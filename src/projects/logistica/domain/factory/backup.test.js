@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { initialLayout, normalizeLayout } from "../hangar/layout.js";
+import { migrateV1, sanitizeFactory } from "./factory.js";
+import { makeBackup, readBackup } from "./backup.js";
+
+test("backup novo vai e volta igual", () => {
+  const f = migrateV1(initialLayout);
+  const b = makeBackup(f, new Date("2026-12-01T12:00:00Z"));
+  assert.deepEqual([b.format, b.version, b.exportedAt], ["logistica-fabrica", 2, "2026-12-01T12:00:00.000Z"]);
+  assert.deepEqual(readBackup(JSON.parse(JSON.stringify(b))), sanitizeFactory(JSON.parse(JSON.stringify(f))));
+});
+test("arquivo inválido ou de formato antigo devolve null", () => {
+  assert.equal(readBackup({}), null);
+  assert.equal(readBackup({ format: "hangar-logistica", version: 1, layout: JSON.parse(JSON.stringify(normalizeLayout(initialLayout))) }), null);
+  const bad = makeBackup(migrateV1(initialLayout), new Date());
+  bad.factory.buildings[0].content.kanbans[0].slots = [];
+  assert.equal(readBackup(JSON.parse(JSON.stringify(bad))), null);
+});

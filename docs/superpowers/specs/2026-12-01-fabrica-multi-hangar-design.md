@@ -94,7 +94,7 @@ factory = {
   `logistica-hangar-v1` viram o H-01 (nome "Hangar 1", portões nas duas pontas, 2 docas). A chave v1
   não é apagada, para servir de rede de segurança.
 - O backup exporta a fábrica inteira. Restaurar um backup antigo, de hangar único, converte do mesmo
-  jeito.
+  jeito (substituído pela atualização de 2026-12-01: backups antigos não são aceitos).
 - Desfazer e refazer: um histórico por hangar e outro para o pátio (criar, mover, girar,
   redimensionar, configurar e apagar prédio).
 
@@ -197,7 +197,7 @@ src/projects/logistica/
 | # | Entrega | Pronta quando |
 |---|---|---|
 | 0 | Reorganização (0a e 0b) | Mesmos testes passando, tela idêntica e nenhum arquivo acima de cerca de 300 linhas, exceto os justificados |
-| 1 | Dados em lista de prédios e conversão | Dados v1 abrem como H-01 sem diferença visível; backup novo e antigo funcionam |
+| 1 | Dados em lista de prédios e conversão | Dados v1 abrem como H-01 sem diferença visível; backup novo funciona (antigo recusado, ver atualização de 2026-12-01) |
 | 2 | Pátio com hangares editáveis | Criar, mover, girar, redimensionar e configurar hangares; 10 hangares em até 300 chamadas de desenho |
 | 3 | Entrar e sair; busca entre hangares | Voo de entrada sem quadro acima de 50 ms nos dados "Muitos"; busca leva ao hangar certo; `?hangar=` funciona |
 | 4 | Catálogo de modelos e carregador | Um GLB de teste encaixado na medida certa; falha cai para o desenho em código; aviso de orçamento |
@@ -237,6 +237,12 @@ teste:
   visual atual.
 - A divisão fina dos arquivos dentro de cada pasta, respeitando as regras acima.
 - O texto dos botões e avisos novos, no tom da interface atual.
+
+## Atualização de 2026-12-01 (Wel)
+
+Os dados atuais não precisam ser preservados. A entrega 1 converte os dados atuais em H-01 por
+conveniência, mas sem cópia de segurança, sem proteger a chave antiga e sem aceitar backups antigos.
+Os riscos de "Conversão de dados" e o objetivo "Dados atuais preservados" ficam reduzidos a isso.
 
 ## Decisões tomadas por mim (Claude), para o Wel conferir
 
