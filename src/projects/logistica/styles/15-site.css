@@ -39,3 +39,7 @@
   .log-switch { height: 44px; }
   .log-crumb button { padding: 8px 4px; margin: -8px 0 -8px -4px; } /* alvo de toque maior */
 }
+
+/* Voo de entrada/saída de um hangar: a tela inteira não recebe o mouse até a troca (o atributo
+   inert também tira o foco e o teclado dos botões). */
+.log-flying, .log-flying * { pointer-events: none !important; }

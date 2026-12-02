@@ -56,6 +56,8 @@ export function createSiteLayer(scene, factory) {
   const labels = createSiteLabels(root);
   const marks = createSiteMarks(root);
   let selectedId = null;
+  const roofAlpha = new Map(); // id -> opacidade do telhado (só quando < 1)
+  const hiddenIds = new Set();
   let draggingId = null; // casca em arrasto: o sync não mexe na posição dela
 
   const refreshSelection = () => {
@@ -63,6 +65,26 @@ export function createSiteLayer(scene, factory) {
     const shell = shells.get(selectedId)?.group;
     if (!b || !shell) return marks.select(null);
     marks.select({ width: b.width, depth: b.depth, x: shell.position.x, z: shell.position.z, rotation: THREE.MathUtils.radToDeg(shell.rotation.y) });
+  };
+
+  const roofOf = (group) => group.children.find((o) => o.userData.role === "roof") ?? null;
+  const applyRoof = (id) => {
+    const roof = shells.get(id)?.group && roofOf(shells.get(id).group);
+    if (!roof) return;
+    const a = roofAlpha.get(id) ?? 1;
+    // o voo de entrada chama isto a cada quadro: só recompila o material quando muda a transparência
+    if (roof.material.transparent !== a < 1) {
+      roof.material.transparent = a < 1;
+      roof.material.needsUpdate = true;
+    }
+    roof.material.opacity = a;
+    roof.material.depthWrite = a >= 1;
+    roof.visible = a > 0;
+  };
+  const applyHidden = (id) => {
+    const entry = shells.get(id);
+    if (entry) entry.group.visible = !hiddenIds.has(id);
+    labels.setHidden(id, hiddenIds.has(id));
   };
 
   const removeShell = (id) => {
@@ -96,8 +118,10 @@ export function createSiteLayer(scene, factory) {
           entry = { group: buildShell(b), key };
           shells.set(b.id, entry);
           root.add(entry.group);
+          applyRoof(b.id);
         }
         labels.set(b, alertsOf(b));
+        applyHidden(b.id);
         if (b.id === draggingId) {
           labels.move(b.id, entry.group.position.x, entry.group.position.z);
           continue;
@@ -110,6 +134,8 @@ export function createSiteLayer(scene, factory) {
         removeShell(id);
         labels.remove(id);
         buildings.delete(id);
+        roofAlpha.delete(id);
+        hiddenIds.delete(id);
       }
       if (selectedId && !shells.has(selectedId)) selectedId = null;
       if (draggingId && !shells.has(draggingId)) {
@@ -118,6 +144,19 @@ export function createSiteLayer(scene, factory) {
       }
       labels.setSelected(selectedId);
       refreshSelection();
+    },
+    // Telhado de um prédio: 1 opaco, entre 0 e 1 translúcido, 0 invisível. Reaplicado se a casca for refeita.
+    setRoofOpacity(id, a) {
+      const v = Math.min(1, Math.max(0, a));
+      if (v >= 1) roofAlpha.delete(id);
+      else roofAlpha.set(id, v);
+      applyRoof(id);
+    },
+    // Esconde a casca e o selo de um prédio (ex.: o prédio em que se entrou). Sobrevive ao sync.
+    setHidden(id, hidden) {
+      if (hidden) hiddenIds.add(id);
+      else hiddenIds.delete(id);
+      applyHidden(id);
     },
     shellOf: (id) => shells.get(id)?.group ?? null,
     // Arrasto em andamento (id ou null): enquanto durar, sync não reposiciona essa casca.

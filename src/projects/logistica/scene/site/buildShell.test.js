@@ -56,3 +56,19 @@ test("hangar sem portões e docas continua dentro do orçamento", () => {
   assert.ok(stats(g).meshes <= 12);
   g.dispose();
 });
+
+test("o telhado é uma malha própria com role roof, material próprio e acima das paredes", () => {
+  const g = buildShell(makeHangar(initialLayout));
+  const roofs = [];
+  const others = [];
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    (o.userData.role === "roof" ? roofs : others).push(o);
+  });
+  assert.equal(roofs.length, 1);
+  assert.ok(others.every((m) => m.material !== roofs[0].material));
+  roofs[0].geometry.computeBoundingBox();
+  assert.ok(roofs[0].geometry.boundingBox.min.y > 8);
+  assert.ok(stats(g).meshes <= 12);
+  g.dispose();
+});

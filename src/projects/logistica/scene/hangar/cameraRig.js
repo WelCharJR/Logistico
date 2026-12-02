@@ -23,9 +23,10 @@ export function createCameraRig(stage, { viewRef, zoomRef, focusRef }) {
     dragging: null,
     flight: null, // voo em andamento (focusRef); interrompido por qualquer gesto do usuário
   };
-  // Para o voo onde a câmera está agora: os gestos seguintes partem daí.
+  // Para o voo onde a câmera está agora: os gestos seguintes partem daí. O voo de saída (locked)
+  // não para: no fim dele a tela troca para o pátio.
   const stopFlight = () => {
-    if (!controls.flight) return;
+    if (!controls.flight || controls.flight.locked) return;
     controls.flight = null;
     controls.targetGoal.copy(controls.target);
     controls.angleGoal = controls.angle;
@@ -40,18 +41,37 @@ export function createCameraRig(stage, { viewRef, zoomRef, focusRef }) {
     camera.lookAt(controls.target);
   }
   cameraUpdate();
+  const view = () => ({ angle: controls.angle, radius: controls.radius, x: controls.target.x, z: controls.target.z });
+  const fly = (to, { onDone = null, locked = false } = {}) => {
+    const from = { ...view(), y: controls.target.y };
+    controls.flight = createFlight(from, to, performance.now(), { reducedMotion });
+    Object.assign(controls.flight, { onDone, locked });
+    const end = controls.flight.to;
+    controls.targetGoal.set(end.x, end.y, end.z);
+    controls.angleGoal = end.angle;
+    controls.radiusGoal = end.radius;
+  };
+  // Chegada pelo portão (voo de entrada): começa em `start` (vista local; vazio = onde está) e voa
+  // até a vista padrão do galpão; com start.onArrive (caixa achada pela busca), ele decide o voo.
+  const arrive = (start = {}) => {
+    if (start.x !== undefined) {
+      Object.assign(controls, { angle: start.angle, radius: start.radius });
+      controls.target.set(start.x, 0, start.z);
+    }
+    if (start.onArrive) return start.onArrive();
+    fly({ x: overviewView.x, z: overviewView.z, angle: overviewView.angle, radius: overview(overviewView.radius) });
+  };
+  // Saída: voa até `to` (vista local) sem deixar gesto interromper; onDone() no fim.
+  const depart = (to, onDone) => fly({ ...to, y: 0 }, { onDone, locked: true });
   zoomRef.current = (amount) => {
+    if (controls.flight?.locked) return;
     stopFlight();
     controls.radiusGoal = Math.max(9, Math.min(maxRadius, controls.radiusGoal + amount));
   };
   // y: altura do ponto mirado (0 = chão; a busca mira na prateleira da caixa).
   focusRef.current = (x, z, radius = 10, angle = 0.63, y = 0) => {
-    const from = { x: controls.target.x, z: controls.target.z, y: controls.target.y, angle: controls.angle, radius: controls.radius };
-    controls.flight = createFlight(from, { x, z, y, angle, radius: y > 0 ? radius : overview(radius) }, performance.now(), { reducedMotion });
-    const to = controls.flight.to;
-    controls.targetGoal.set(to.x, to.y, to.z);
-    controls.angleGoal = to.angle;
-    controls.radiusGoal = to.radius;
+    if (controls.flight?.locked) return;
+    fly({ x, z, y, angle, radius: y > 0 ? radius : overview(radius) });
   };
-  return { controls, update: cameraUpdate, stop: stopFlight, overview };
+  return { controls, update: cameraUpdate, stop: stopFlight, overview, view, arrive, depart };
 }

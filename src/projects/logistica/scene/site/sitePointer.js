@@ -189,6 +189,7 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
   const onKey = (e) => {
     if (e.code !== "KeyR" && e.key?.toLowerCase() !== "r") return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || typing(e.target) || down?.dragging) return;
+    if (el.closest(".log-flying")) return; // voo de entrada: girar o prédio mudaria o destino
     const id = getSelected();
     if (!id) return;
     e.preventDefault();

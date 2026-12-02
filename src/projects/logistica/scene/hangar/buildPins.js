@@ -43,10 +43,11 @@ function makePin() {
   return pin;
 }
 
-// Um pino por kanban, todos ocultos até serem marcados (seleção ou resultado de busca).
+// Um pino por kanban marcado (seleção ou resultado de busca), criado na primeira vez que é marcado:
+// com muitos kanbans, criar todos de saída pesava na montagem do hangar.
 export function createPins(scene, kanbanMeshes, { reducedMotion = false } = {}) {
   const pins = new Map();
-  kanbanMeshes.forEach((_, id) => {
+  const add = (id) => {
     const pin = makePin();
     pin.visible = false;
     scene.add(pin);
@@ -55,9 +56,10 @@ export function createPins(scene, kanbanMeshes, { reducedMotion = false } = {}) 
     ground.visible = false;
     scene.add(ground);
     pins.set(id, { pin, ground, shownAt: 0, hiddenAt: null });
-  });
+  };
   return {
     update(time, marked, camera) {
+      marked.forEach((id) => !pins.has(id) && kanbanMeshes.has(id) && add(id));
       pins.forEach((entry, id) => {
         const rack = kanbanMeshes.get(id);
         const on = marked.has(id) && !!rack;

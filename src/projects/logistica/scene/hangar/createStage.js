@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { buildHall } from "./buildHall.js";
-import { buildKanban } from "./buildKanban.js";
+import { createKanbanBuilder } from "./kanbanBuilder.js";
 import { buildProps } from "./buildProps.js";
 import { createDragFx } from "./buildDragFx.js";
 import { CONTENTS_LAYER } from "./binModel.js";
 import { COLORS } from "../core/theme.js";
 import { createDayNight } from "../core/dayNight.js";
+import { createSiteBackdrop } from "./siteBackdrop.js";
 import { HALL_DEFAULT, hallBounds } from "../../domain/hangar/hallSize.js";
 
 export const DEFAULT_VIEW = { x: 1, z: -7, radius: 52, angle: 0.63 };
@@ -23,7 +24,13 @@ export const overviewFor = (hall) => {
 // Palco da cena: renderizador, cena, câmera, luzes, grade, camadas, galpão, enfeites, dia e noite
 // e as estantes. Devolve tudo o que as partes da cena compartilham; o que muda durante o uso
 // (caixa sob o mouse etc.) fica em stage.state.
-export function createStage(host, layout, { showStructure, showGrid }) {
+// site = { factory, activeId }: o pátio em volta (gramado e outros prédios) com a pose inversa do
+// hangar ativo, que continua na origem; nesse caso o terreno grande do hangar não é montado.
+// Galpão e enfeites são montados na hora; as estantes, por partes (stage.builder.step() a cada
+// quadro, 8 ms), sempre com o layout mais recente (getKanbans).
+// later (montagem escondida, antes da entrada): o pátio em volta e os enfeites viram tarefas do
+// builder, para o quadro do clique ficar curto. site.getFactory dá a fábrica mais recente.
+export function createStage(host, layout, { showStructure, showGrid, site: siteOpts = null, getKanbans = () => layout.kanbans, later = false }) {
   const bounds = hallBounds(layout.hall, { gates: layout.gates, docks: layout.docks });
   const k = hallScale(layout.hall);
   const overviewView = overviewFor(layout.hall);
@@ -36,7 +43,9 @@ export function createStage(host, layout, { showStructure, showGrid }) {
   // Câmera com abertura pequena: perspectiva quase isométrica, como uma maquete.
   const camera = new THREE.PerspectiveCamera(30, host.clientWidth / host.clientHeight, 0.5, 400 * k);
   camera.layers.enable(CONTENTS_LAYER); // peças dentro das caixas (fora do raycast)
+  const r0 = performance.now();
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  const rendererMs = performance.now() - r0; // medir: criar o contexto espera o processo da GPU
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(host.clientWidth, host.clientHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -76,27 +85,29 @@ export function createStage(host, layout, { showStructure, showGrid }) {
   scene.add(structureLayer);
   gridLayer.visible = showGrid;
   const layers = { structure: structureLayer, grid: gridLayer };
-  const hall = buildHall(scene, structureLayer, bounds);
+  const hall = buildHall(scene, structureLayer, bounds, { ground: !siteOpts });
+  const makeSite = () => (stage.site = createSiteBackdrop(scene, siteOpts.getFactory?.() ?? siteOpts.factory, siteOpts.activeId));
   const hasMatchMedia = typeof window.matchMedia === "function";
   const media = (query) => hasMatchMedia && window.matchMedia(query).matches;
   const reducedMotion = media("(prefers-reduced-motion: reduce)");
-  const props = buildProps(scene, { reducedMotion, bounds });
+  const makeProps = () => {
+    stage.props = buildProps(scene, { reducedMotion, bounds });
+    structureLayer.add(stage.props.group); // enfeites somem junto com a estrutura
+  };
   const dayNight = createDayNight({ scene, renderer, sun, hemi, fill, bounds, k, structureLayer, reducedMotion });
-  structureLayer.add(props.group); // enfeites somem junto com a estrutura
-  const kanbanMeshes = new Map();
+  const kanbanMeshes = new Map(); // só as estantes já montadas
   const slotGroups = [];
-  layout.kanbans.forEach((k) => {
-    const group = buildKanban(k);
-    group.traverse((object) => { if (object.userData.slotId) slotGroups.push(object); });
-    scene.add(group);
-    kanbanMeshes.set(k.id, group);
-  });
   const dragFx = createDragFx(scene);
-  // Esmaecimento e nível de detalhe percorrem as estantes a cada quadro.
-  const racks = [...kanbanMeshes.values()];
+  // Esmaecimento e nível de detalhe percorrem as estantes (montadas) a cada quadro.
+  const racks = [];
+  // Kanbans do hangar quando o palco foi criado (posição e id): abertura, pinos e nível de detalhe.
+  const kanbanList = layout.kanbans.map(({ id, x, z }) => ({ id, x, z }));
 
-  return {
+  const stage = {
     host,
+    // números de desempenho (window.__hangar): em desenvolvimento ou no build com VITE_PERF=1
+    measure: !!(import.meta.env?.DEV || import.meta.env?.VITE_PERF === "1"),
+    rendererMs,
     scene,
     camera,
     renderer,
@@ -106,9 +117,11 @@ export function createStage(host, layout, { showStructure, showGrid }) {
     maxRadius,
     layers,
     hall,
-    props,
+    site: null, // pátio em volta (makeSite, agora ou por tarefa)
+    props: { update() {} }, // enfeites (makeProps, agora ou por tarefa)
     dayNight,
     kanbanMeshes,
+    kanbanList,
     racks,
     slotGroups,
     previewGroup,
@@ -124,4 +137,10 @@ export function createStage(host, layout, { showStructure, showGrid }) {
       hoveredSlot: null, // caixa sob o mouse (o mouse escreve; o quadro e window.__hangar leem)
     },
   };
+  stage.builder = createKanbanBuilder(stage, kanbanList.map((k) => k.id), getKanbans);
+  if (later) stage.builder.add(makeProps);
+  else makeProps();
+  if (siteOpts && later) stage.builder.add(makeSite);
+  else if (siteOpts) makeSite();
+  return stage;
 }

@@ -12,9 +12,11 @@ export function createSearchFocus(stage, { rig, picking }, { marksRef, selectedR
   // Cada posição tem duas caixas (frente e verso): abre a que está virada para a câmera.
   const binWorld = new THREE.Vector3(), binFacing = new THREE.Vector3(), toCamera = new THREE.Vector3();
   const openFromSearch = ({ kanbanId, slotId }, time) => {
-    const candidates = slotGroups.filter((b) => b.userData.kanbanId === kanbanId && b.userData.slotId === slotId);
     const rack = kanbanMeshes.get(kanbanId);
-    if (!candidates.length || !rack) return;
+    // ainda não montada: pede prioridade e espera ("wait": o quadro tenta de novo no seguinte)
+    if (!rack) return stage.builder?.prioritize(kanbanId) ? "wait" : undefined;
+    const candidates = slotGroups.filter((b) => b.userData.kanbanId === kanbanId && b.userData.slotId === slotId);
+    if (!candidates.length) return;
     // Usa o destino do voo (para onde a câmera vai), não onde ela está agora.
     const view = controls.flight?.to || { x: controls.target.x, z: controls.target.z, angle: controls.angle, radius: controls.radius };
     const camera2d = { x: view.x + Math.sin(view.angle) * view.radius, z: view.z + Math.cos(view.angle) * view.radius };

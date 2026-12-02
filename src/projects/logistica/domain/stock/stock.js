@@ -70,9 +70,10 @@ export function kanbanStock(slots, now = Date.now()) {
 // Ordem: primeiro onde tem material, depois "sem informação", por último onde acabou.
 export function groupResults(results, now = Date.now()) {
   const groups = new Map();
-  for (const { kanban, slot } of results) {
-    const key = kanban.id + "|" + slot.code;
-    if (!groups.has(key)) groups.set(key, { kanban, code: slot.code, name: slot.name, unit: slot.unit, slots: [] });
+  for (const { kanban, slot, buildingId, buildingName } of results) {
+    // o mesmo kanban (K-01) existe em vários hangares: o hangar entra na chave
+    const key = (buildingId || "") + "|" + kanban.id + "|" + slot.code;
+    if (!groups.has(key)) groups.set(key, { kanban, buildingId, buildingName, code: slot.code, name: slot.name, unit: slot.unit, slots: [] });
     groups.get(key).slots.push(slot);
   }
   return [...groups.values()]

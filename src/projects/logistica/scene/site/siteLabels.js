@@ -137,6 +137,13 @@ export function createSiteLabels(parent) {
         if (entry.drawnSelected !== (entry.id === selectedId)) draw(entry);
       });
     },
+    // Esconde o selo daquele prédio (vale também para o update de cada quadro).
+    setHidden(id, hidden) {
+      const entry = labels.get(id);
+      if (!entry) return;
+      entry.hidden = !!hidden;
+      if (entry.hidden) entry.sprite.visible = false;
+    },
     remove(id) {
       const entry = labels.get(id);
       if (!entry) return;
@@ -153,7 +160,7 @@ export function createSiteLabels(parent) {
       labels.forEach((entry) => {
         const { sprite } = entry;
         sprite.getWorldPosition(world);
-        sprite.visible = camera.position.distanceTo(world) <= LABEL.hideBeyond;
+        sprite.visible = !entry.hidden && camera.position.distanceTo(world) <= LABEL.hideBeyond;
         sprite.scale.set(unit * entry.aspect, unit, 1);
       });
     },

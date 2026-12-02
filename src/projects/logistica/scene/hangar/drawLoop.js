@@ -9,8 +9,9 @@ import { createNavigator } from "../nav/buildNavigator.js";
 import { pointAlong } from "../nav/route.js";
 
 // O quadro: anima tudo na ordem certa e desenha. Devolve draw(time) (com draw.dispose()).
-export function createDrawLoop(stage, { drawn, intro, rig, picking, search }, { openSlotRef, marksRef, navRef, dayModeRef, overlayRef }) {
-  const { scene, camera, renderer, hall, props, dayNight, kanbanMeshes, racks, lifts, reducedMotion } = stage;
+// arriveRef: vista de chegada pedida pelo voo de entrada (consumida no quadro seguinte).
+export function createDrawLoop(stage, { drawn, intro, rig, picking, search }, { openSlotRef, marksRef, navRef, dayModeRef, overlayRef, arriveRef }) {
+  const { scene, camera, renderer, hall, dayNight, kanbanMeshes, racks, lifts, reducedMotion } = stage;
   const { controls } = rig;
   const { hoverFx, updateLabel, label } = picking;
   const pins = createPins(scene, kanbanMeshes, { reducedMotion });
@@ -21,7 +22,7 @@ export function createDrawLoop(stage, { drawn, intro, rig, picking, search }, { 
     navArrived = null;
   const lodPoint = new THREE.Vector3();
   // quanto mais kanbans, mais cedo as estantes simplificam (poucos kanbans: detalhe total sempre)
-  const lodLimits = lodFor(kanbanMeshes.size);
+  const lodLimits = lodFor(stage.kanbanList.length);
   const labelWorldPosition = new THREE.Vector3();
   let labelBin = null;
   let labelShownAt = 0;
@@ -29,7 +30,21 @@ export function createDrawLoop(stage, { drawn, intro, rig, picking, search }, { 
   const timer = new THREE.Timer();
   timer.connect(document);
   let frozen = false;
+  // só para medir (desenvolvimento ou build com VITE_PERF=1): tempo do quadro sem o desenho da GPU
+  // e do render() (window.__hangar.perf())
+  const perf = stage.measure ? (stage.perf = { frames: 0, maxMs: 0, lastMs: 0, mountMs: 0, list: [], renderMax: 0, renders: [] }) : null;
+  const lodRack = (g, time) => {
+    const d = camera.position.distanceTo(lodPoint.set(g.position.x, 2, g.position.z));
+    let next = lodState(g.userData.lod, d, lodLimits);
+    // mouse em cima ou caixa aberta: segura a versão de perto
+    const opened = hoverFx.opened();
+    if ((g.userData.nearUntil || 0) > time || (opened && opened.userData.kanbanId === g.userData.id)) next = { near: true, contents: next.contents };
+    const prev = g.userData.lod;
+    if (!prev || prev.near !== next.near || prev.contents !== next.contents) applyLod(g, next);
+  };
+  const prepare = (g) => (g.updateMatrixWorld(), lodRack(g, performance.now()));
   const draw = (time) => {
+    const t0 = perf && performance.now();
     // gaveta/janela por cima: desenha um último quadro e congela (o fundo desfocado não muda,
     // e o navegador não precisa desfocar a tela inteira a cada quadro)
     if (overlayRef?.current) {
@@ -40,12 +55,20 @@ export function createDrawLoop(stage, { drawn, intro, rig, picking, search }, { 
       timer.update(time); // descarta o tempo parado (sem pulo nas animações)
     }
     timer.update(time);
+    // estantes que faltam, dentro do orçamento do quadro (já com o nível de detalhe certo: a versão
+    // fundida de longe também pesa e entra na conta)
+    stage.builder.step(undefined, prepare);
+    const arrival = arriveRef?.current;
+    if (arrival) {
+      arriveRef.current = null;
+      rig.arrive(arrival);
+    }
     hoverFx.update(time);
-    props.update(time);
+    stage.props.update(time);
     const request = openSlotRef?.current;
     if (request) {
-      openSlotRef.current = null;
-      search.openFromSearch(request, time);
+      // estante ainda na fila de montagem: o pedido espera (ela passa na frente das outras)
+      if (search.openFromSearch(request, time) !== "wait") openSlotRef.current = null;
     }
     // Etiqueta: a caixa sob o mouse tem prioridade; senão, a caixa aberta.
     const shown = stage.state.hoveredSlot || hoverFx.opened();
@@ -68,7 +91,11 @@ export function createDrawLoop(stage, { drawn, intro, rig, picking, search }, { 
       controls.target.set(view.x, view.y, view.z);
       controls.angle = view.angle;
       controls.radius = view.radius;
-      if (view.done) controls.flight = null;
+      if (view.done) {
+        const { onDone } = controls.flight;
+        controls.flight = null;
+        onDone?.();
+      }
     } else {
       controls.target.lerp(controls.targetGoal, damping);
       controls.angle += (controls.angleGoal - controls.angle) * damping;
@@ -78,19 +105,12 @@ export function createDrawLoop(stage, { drawn, intro, rig, picking, search }, { 
     camera.updateMatrixWorld();
     racks.forEach((g) => g.updateMatrixWorld());
     // nível de detalhe: estantes longe da câmera viram a versão fundida (sem as peças de dentro)
-    racks.forEach((g) => {
-      const d = camera.position.distanceTo(lodPoint.set(g.position.x, 2, g.position.z));
-      let next = lodState(g.userData.lod, d, lodLimits);
-      // mouse em cima ou caixa aberta: segura a versão de perto
-      const opened = hoverFx.opened();
-      if ((g.userData.nearUntil || 0) > time || (opened && opened.userData.kanbanId === g.userData.id)) next = { near: true, contents: next.contents };
-      const prev = g.userData.lod;
-      if (!prev || prev.near !== next.near || prev.contents !== next.contents) applyLod(g, next);
-    });
+    racks.forEach((g) => lodRack(g, time));
     search.syncGlows();
     search.updateGlows(time);
     search.updateOcclusion(damping);
     hall.update(camera, damping);
+    stage.site?.update(camera, renderer.domElement.clientHeight); // selos do pátio: tamanho fixo e somem de longe
     pins.update(time, marksRef?.current || noMarks, camera);
     const nav = navRef?.current;
     if (nav) {
@@ -133,8 +153,22 @@ export function createDrawLoop(stage, { drawn, intro, rig, picking, search }, { 
       if (state.kind === "down" && m.position.y === 0 && time > state.start) lifts.delete(id);
     });
     drawn.animateStations(time);
+    if (perf) {
+      perf.lastMs = performance.now() - t0;
+      perf.maxMs = Math.max(perf.maxMs, perf.lastMs);
+      if (!perf.frames++) perf.firstAt = t0;
+      if (perf.list.length < 80) perf.list.push(+perf.lastMs.toFixed(1));
+    }
+    const r0 = perf && performance.now();
     renderer.render(scene, camera);
+    if (perf) {
+      const ms = performance.now() - r0;
+      perf.renderMax = Math.max(perf.renderMax, ms);
+      if (perf.renders.length < 80) perf.renders.push(+ms.toFixed(1));
+      perf.frameEnd = performance.now();
+    }
   };
+  draw.prepare = prepare; // estante nova montada com a tela escondida (useHangarScene)
   draw.dispose = () => {
     navigator.dispose();
     timer.dispose();

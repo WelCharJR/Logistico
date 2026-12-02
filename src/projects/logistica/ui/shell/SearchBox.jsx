@@ -1,5 +1,6 @@
 import { Clock, Package, PackageCheck, PackageX, CircleHelp, Search, Star, TriangleAlert, X } from "lucide-react";
 import { STATUS, checkedText, countStatus } from "../../domain/stock/stock.js";
+import { spreadByHangar } from "../../domain/search/searchFactory.js";
 
 const STATUS_ICON = { full: PackageCheck, ok: PackageCheck, low: TriangleAlert, out: PackageX, unknown: CircleHelp };
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
@@ -12,8 +13,9 @@ function stockDetail({ stock, unit }) {
   return stock.qty + " " + (unit || "un") + " em " + plural(stock.boxes - stock.staleBoxes, "caixa", "caixas") + stale;
 }
 
-// Busca de material da barra de cima: campo, favoritos, buscas recentes e resultados.
-// disabled (no pátio): o campo fica desligado com o placeholder dado.
+// Busca de material da barra de cima: campo, favoritos, buscas recentes e resultados
+// ("H-02 · K-01" + código; onPickResult(kanban, slot, buildingId)).
+// disabled: o campo fica desligado com o placeholder dado.
 export default function SearchBox({ query, onQuery, searchResults, searchGroups = [], onPickResult, recent = [], favs = [], onToggleFav = () => {}, disabled = false, placeholder = "Buscar material por código ou descrição…" }) {
   const fav = favs.includes(query.trim().toUpperCase());
   if (disabled)
@@ -33,7 +35,7 @@ export default function SearchBox({ query, onQuery, searchResults, searchGroups 
         onKeyDown={(e) => {
           if (e.key === "Escape") onQuery("");
           // Enter: vai direto para o primeiro resultado
-          if (e.key === "Enter" && searchGroups[0]) onPickResult(searchGroups[0].kanban, searchGroups[0].slot);
+          if (e.key === "Enter" && searchGroups[0]) onPickResult(searchGroups[0].kanban, searchGroups[0].slot, searchGroups[0].buildingId);
         }}
         placeholder={placeholder}
         aria-label="Localizar material"
@@ -82,15 +84,15 @@ export default function SearchBox({ query, onQuery, searchResults, searchGroups 
         <div className="log-search-results">
           <SearchSummary results={searchResults} groups={searchGroups} />
           {searchGroups.length ? (
-            searchGroups.slice(0, 10).map((g) => {
+            spreadByHangar(searchGroups, 10).map((g) => {
               const Icon = STATUS_ICON[g.stock.status] || Package;
               const status = STATUS[g.stock.status];
               return (
                 <button
-                  key={g.kanban.id + "-" + g.code}
+                  key={(g.buildingId || "") + "-" + g.kanban.id + "-" + g.code}
                   className={"tone-" + status.tone}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => onPickResult(g.kanban, g.slot)}
+                  onClick={() => onPickResult(g.kanban, g.slot, g.buildingId)}
                 >
                   <span className="log-result-icon">
                     <Icon size={15} />
@@ -98,7 +100,7 @@ export default function SearchBox({ query, onQuery, searchResults, searchGroups 
                   <span>
                     <span className="log-result-head">
                       <b>
-                        <span className="log-code">{g.kanban.id}</span>
+                        <span className="log-code">{g.buildingId ? g.buildingId + " · " + g.kanban.id : g.kanban.id}</span>
                         {g.code}
                       </b>
                       <span className="log-stock-badge">{status.label}</span>
@@ -122,6 +124,7 @@ function SearchSummary({ results, groups }) {
   if (!results.length) return <span className="log-eyebrow">Sem resultados</span>;
   const codes = new Set(groups.map((g) => g.code));
   const counts = countStatus(groups);
+  const hangars = new Set(groups.map((g) => g.buildingId).filter(Boolean)).size;
   const parts = [
     [counts.full + counts.ok, "com estoque", "green"],
     [counts.low, "acabando", "amber"],
@@ -132,6 +135,7 @@ function SearchSummary({ results, groups }) {
     <div className="log-search-summary">
       <span className="log-eyebrow">
         {codes.size === 1 ? [...codes][0] + " em " + plural(groups.length, "kanban", "kanbans") : plural(groups.length, "resultado", "resultados")}
+        {hangars > 1 && " · " + plural(hangars, "hangar", "hangares")}
       </span>
       <div>
         {parts.map(([n, label, tone]) => (

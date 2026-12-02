@@ -1,5 +1,5 @@
 // Dados de teste de estresse (só em desenvolvimento): o mesmo formato do layout salvo, com os
-// valores reais mais difíceis para a interface. Escolhidos por ?data=worst|empty|one|many na URL.
+// valores reais mais difíceis para a interface. Escolhidos por ?data=worst|empty|one|many|factory|factory-many na URL.
 import { makeSlots, normalizeLayout } from "../domain/hangar/layout.js";
 import { HALL_DEFAULT, hallBounds } from "../domain/hangar/hallSize.js";
 import { makeFactory, makeHangar } from "../domain/factory/factory.js";
@@ -72,7 +72,15 @@ function factory10() {
   return makeFactory(buildings);
 }
 
-export const DEV_DATASETS = { worst: "Pior caso", empty: "Vazio", one: "Um", many: "Muitos", factory: "Fábrica" };
+// 2 hangares para medir a entrada: H-01 com os 120 kanbans de "many"; H-02 padrão, girado 90° e
+// sem portões (a câmera entra pela porta de pessoal).
+function factoryMany() {
+  const big = makeHangar(normalizeLayout(many()), { id: "H-01", name: "Hangar grande" });
+  const small = { ...makeHangar(normalizeLayout(one()), { id: "H-02", name: "Hangar sem portão", x: 0, z: 110, rotation: 90 }), gates: { start: false, end: false } };
+  return makeFactory([big, small]);
+}
+
+export const DEV_DATASETS = { worst: "Pior caso", empty: "Vazio", one: "Um", many: "Muitos", factory: "Fábrica", "factory-many": "Fábrica cheia" };
 const BUILD = { worst, empty, one, many };
 
 // Conjunto pedido na URL (?data=...) ou null. Nunca em produção.
@@ -81,5 +89,6 @@ export function devDataset() {
   if (!import.meta.env?.DEV || typeof location === "undefined") return null;
   const key = new URLSearchParams(location.search).get("data");
   if (key === "factory") return { key, factory: factory10() };
+  if (key === "factory-many") return { key, factory: factoryMany() };
   return BUILD[key] ? { key, layout: BUILD[key]() } : null;
 }

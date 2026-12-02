@@ -4,6 +4,7 @@ import { useSiteScene } from "../scene/site/useSiteScene.js";
 import TopBar from "../ui/shell/TopBar.jsx";
 import HangarCard from "../ui/site/HangarCard.jsx";
 import { useSiteActions } from "./useSiteActions.js";
+import { useMaterialSearch } from "./useMaterialSearch.js";
 
 // campos de texto ficam com o desfazer deles; barras (range) e caixas de marcar não
 const typing = (el) =>
@@ -13,28 +14,35 @@ const typing = (el) =>
 // R gira (Shift+R, 5°), duplo clique ou "Entrar" abre o hangar. Ctrl+Z/Ctrl+Y usam o histórico do pátio.
 // viewRef guarda a câmera do pátio entre as idas e voltas ao hangar.
 // cameBack: voltou de um hangar (abre com ele selecionado); na primeira abertura, nada selecionado.
-export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack = false, devToggle = null }) {
+// onEnter(id): entrar com o voo (useHangarTransition); flyRef/returnRef ligam o voo à cena;
+// flying: voo em andamento (a cena não recebe o mouse).
+// onGoToBox({ buildingId, kanbanId, slotId }): resultado da busca (na fábrica inteira) escolhido.
+export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack = false, devToggle = null, flying = false, onEnter, onGoToBox, flyRef, returnRef }) {
   const canvas = useRef(null);
   const frameRef = useRef(() => {});
-  const { factory, activeId, applySite, openHangar, stepHistory, canUndo, canRedo } = store;
+  const { factory, activeId, applySite, stepHistory, canUndo, canRedo } = store;
+  const openHangar = onEnter || store.openHangar;
   const [selected, setSelected] = useState(cameBack ? activeId : null);
   const actions = useSiteActions({ factory, applySite, setNotice });
   const building = factory.buildings.find((b) => b.id === selected) || null;
+  const search = useMaterialSearch({ factory, onOtherHangar: (pick) => !flying && onGoToBox?.(pick) });
 
   useSiteScene({
     canvas,
     factory,
     selectedId: building?.id ?? null,
-    refs: { viewRef, frameRef },
+    refs: { viewRef, frameRef, flyRef, returnRef },
     setters: { setSelectedBuilding: setSelected, onMove: actions.move, onRotate: actions.rotate, onEnter: openHangar },
   });
 
+  const flyingRef = useRef(flying); // no meio do voo, desfazer mudaria o destino
+  flyingRef.current = flying;
   const stepRef = useRef(stepHistory);
   stepRef.current = stepHistory;
   useEffect(() => {
     const onKey = (e) => {
       const k = e.key.toLowerCase();
-      if (!(e.ctrlKey || e.metaKey) || (k !== "z" && k !== "y") || typing(e.target)) return;
+      if (!(e.ctrlKey || e.metaKey) || (k !== "z" && k !== "y") || typing(e.target) || flyingRef.current) return;
       e.preventDefault();
       stepRef.current(k === "y" || e.shiftKey ? 1 : -1);
     };
@@ -46,8 +54,21 @@ export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack
   const count = factory.buildings.length;
 
   return (
-    <div className="log-app log-yard">
-      <TopBar mode="site" hangarCount={count} notice={notice} onAddHangar={add} />
+    <div className={flying ? "log-app log-yard log-flying" : "log-app log-yard"} inert={flying ? "" : undefined}>
+      <TopBar
+        mode="site"
+        hangarCount={count}
+        notice={notice}
+        onAddHangar={add}
+        query={search.query}
+        onQuery={search.changeQuery}
+        searchResults={search.searchResults}
+        searchGroups={search.searchGroups}
+        onPickResult={search.pickResult}
+        recent={search.searchMemory.recent}
+        favs={search.searchMemory.favs}
+        onToggleFav={search.toggleFav}
+      />
       <section className="log-stage">
         <div className="log-canvas" ref={canvas} />
         <nav className="log-rail log-tools" aria-label="Histórico do pátio">

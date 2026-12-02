@@ -277,7 +277,8 @@ export function attachPointerInput(stage, { rig, picking }, deps) {
     let rack = hit;
     while (rack && !rack.userData.id) rack = rack.parent;
     const kanban = layoutRef.current.kanbans.find((item) => item.id === rack?.userData.id);
-    if (!kanban) return;
+    const other = !kanban && stage.site?.pick(raycaster, [stage.layers.structure]); // outro prédio do pátio (as paredes tapam)
+    if (!kanban) return other && deps.onEnterOtherRef?.current?.(other, rig.view()); // vista atual: o voo parte dela
     setSelected(kanban.id);
     focusRef.current(kanban.x, kanban.z, 11, THREE.MathUtils.degToRad(kanban.rotation || 0));
     setNotice(kanban.name + " · passe o cursor sobre uma caixa para ver o conteúdo");

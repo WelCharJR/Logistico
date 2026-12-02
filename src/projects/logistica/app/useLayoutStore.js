@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { layoutOf, migrateV1, withLayout } from "../domain/factory/factory.js";
 import { restoreSiteChecked, updateBuilding } from "../domain/factory/site.js";
 import { minHallFor } from "../domain/hangar/hallSize.js";
+import { hangarParam, parseHangarParam, withoutHangarParam } from "../domain/search/searchFactory.js";
 import { loadFactory, saveFactory, STORAGE_WARN_CHARS } from "./factoryStorage.js";
 import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory } from "../domain/history/history.js";
 
@@ -34,16 +35,25 @@ export function useLayoutStore({ devData, setNotice }) {
     droppedRef.current = loaded.dropped;
     return loaded.factory;
   });
+  // Link direto (?hangar=H-02, sem diferenciar maiúsculas): abre direto nesse hangar, sem voo.
+  // Código que não existe: abre o pátio com um aviso.
+  const [link] = useState(() => {
+    const search = typeof location === "undefined" ? "" : location.search;
+    return { asked: hangarParam(search).slice(0, 12), id: parseHangarParam(search, base) };
+  });
   useEffect(() => {
     if (droppedRef.current > 0 && !warnedDropped) {
       warnedDropped = true;
       setNotice(droppedNotice(droppedRef.current));
     }
+    if (link.asked && !link.id) setNotice(`Hangar ${link.asked} não encontrado.`);
+    // o link já foi usado: recarregar a página não reabre o hangar nem repete o aviso
+    if (link.asked && typeof history !== "undefined") history.replaceState(history.state, "", location.pathname + withoutHangarParam(location.search) + location.hash);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Ao abrir: pátio se houver mais de um hangar; com um só, direto no hangar.
-  const [mode, setMode] = useState(() => (base.buildings.length > 1 ? "site" : "hangar"));
-  const [activeId, setActiveId] = useState(() => base.buildings[0].id);
-  const [layout, setLayout] = useState(() => devData?.layout || layoutOf(base.buildings[0]));
+  // Ao abrir: o hangar do link; sem link, pátio se houver mais de um hangar; com um só, direto no hangar.
+  const [mode, setMode] = useState(() => (link.id ? "hangar" : link.asked || base.buildings.length > 1 ? "site" : "hangar"));
+  const [activeId, setActiveId] = useState(() => link.id || base.buildings[0].id);
+  const [layout, setLayout] = useState(() => (link.id ? layoutOf(base.buildings.find((b) => b.id === link.id)) : devData?.layout || layoutOf(base.buildings[0])));
   const factory = useMemo(() => withLayout(base, activeId, layout), [base, activeId, layout]);
   const factoryNowRef = useRef(factory);
   factoryNowRef.current = factory;
@@ -129,14 +139,15 @@ export function useLayoutStore({ devData, setNotice }) {
   };
 
   // Entrar num hangar: grava o layout atual na fábrica e carrega o do prédio escolhido.
-  const openHangar = (id) => {
+  // show: false carrega sem trocar de tela (o voo de entrada monta o hangar escondido antes).
+  const openHangar = (id, { show = true } = {}) => {
     const f = factoryNowRef.current;
     const b = f.buildings.find((o) => o.id === id);
     if (!b) return;
     setBase(f);
     setActiveId(id);
     loadLayout(layoutOf(b));
-    setMode("hangar");
+    if (show) setMode("hangar");
   };
   // Backup restaurado: fábrica nova, históricos zerados (não dá para desfazer a restauração).
   const replaceFactory = (next) => {

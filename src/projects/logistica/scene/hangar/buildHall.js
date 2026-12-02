@@ -11,7 +11,8 @@ const WALL_HEIGHT = 8.5;
 const THICK = 0.4;
 
 // shell: só a estrutura (paredes, portões, docas), sem terreno, piso, marcações nem corte de parede.
-export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAULT), { shell = false } = {}) {
+// ground: false quando o pátio (gramado) já faz o papel do terreno em volta.
+export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAULT), { shell = false, ground: withGround = true } = {}) {
   const { minX, maxX, minZ, maxZ, width, depth, docks: DOCKS, hangarDoor } = bounds;
   const gates = bounds.gates ?? { start: true, end: true };
   const doorHalf = hangarDoor.width / 2;
@@ -20,14 +21,16 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
   // ---- terreno, laje e marcações (sempre visíveis) ----
   if (!shell) buildFloor();
   function buildFloor() {
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(width + 220, depth + 220),
-      new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.22;
-    ground.receiveShadow = true;
-    scene.add(ground);
+    if (withGround) {
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(width + 220, depth + 220),
+        new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 1 }),
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.22;
+      ground.receiveShadow = true;
+      scene.add(ground);
+    }
 
     const slab = addBox(scene, width + 1.2, 0.22, depth + 1.2, 0, -0.11, 0, mat(COLORS.floorEdge, { roughness: 0.9 }), { radius: 0.08, cast: false });
     slab.receiveShadow = true;

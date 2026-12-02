@@ -24,7 +24,10 @@ import { useScreenPrefs } from "./useScreenPrefs.js";
 
 // Tela do hangar: estado da tela, ligação dos hooks (app/use*.js) com a cena 3D e os cards.
 // store: o que vem de useLayoutStore (o hangar ativo); notice/setNotice: a mensagem da barra de cima.
-export default function HangarScreen({ store, notice, setNotice, devToggle = null }) {
+// active: false = escondida no pátio (cache do último hangar); flying: voo de entrada/saída;
+// onLeave/onEnterOther/arriveRef/doorRef: o voo (useHangarTransition); onGoToBox/pickRef: caixa
+// noutro hangar (busca, gaveta) e a caixa pedida antes de entrar neste (useMaterialSearch).
+export default function HangarScreen({ store, notice, setNotice, devToggle = null, active = true, flying = false, onLeave, onEnterOther, onGoToBox, pickRef, arriveRef, doorRef }) {
   const canvas = useRef(null);
   const { layout, setLayout, stepHistory, canUndo, canRedo, factory, replaceFactory } = store;
   const [selected, setSelected] = useState(null);
@@ -59,15 +62,16 @@ export default function HangarScreen({ store, notice, setNotice, devToggle = nul
   // Kanban selecionado: a cena nunca esmaece essa estante.
   const selectedRef = useRef(null);
   const { dayMode, setDayMode, dayModeRef, helpOpen, setHelpOpen, closeHelp, listOpen, setListOpen, showStructure, setShowStructure, showGrid, setShowGrid, layerRefs, toggleLayer } = useScreenPrefs();
-  const { query, changeQuery, searchResults, searchGroups, xrayRef, searchMemory, toggleFav, pickResult, pickFromList } = useMaterialSearch({
+  const { query, changeQuery, searchResults, searchGroups, localResults, localGroups, xrayRef, searchMemory, toggleFav, pickResult, pickFromList } = useMaterialSearch({
+    factory, activeId: store.activeId, onOtherHangar: (pick) => !flying && onGoToBox?.(pick), active, pickRef, arriveRef,
     layout, setSelected, setSelectedSlotId, setFocusedSlotId, setNotice, focusRef, openSlotRef,
   });
-  // Pinos no 3D: kanban selecionado + kanbans com resultado da busca.
+  // Pinos no 3D: kanban selecionado + kanbans com resultado da busca neste hangar.
   selectedRef.current = selected;
-  marksRef.current = new Set([selected, ...searchResults.map((r) => r.kanban.id)].filter((id) => layout.kanbans.some((k) => k.id === id)));
+  marksRef.current = new Set([selected, ...localResults.map((r) => r.kanban.id)].filter((id) => layout.kanbans.some((k) => k.id === id)));
   const kanbanPositions = layout.kanbans.map(({ id, x, z, rotation }) => id + ":" + x + ":" + z + ":" + (rotation || 0)).join("|");
 
-  const nav = useHangarNav({ layout, kanbanPositions, query, searchGroups, pickResult, setSelected, setHallOpen, setNotice, focusRef });
+  const nav = useHangarNav({ layout, kanbanPositions, query, searchGroups: localGroups, pickResult, setSelected, setHallOpen, setNotice, focusRef });
   const { navRef, navOpen, setNavOpen, openNav, closeNav, locating, me, picking, setPicking, ranked, destination, setDestId, steps, walk, setWalk, walked, startWalk } = nav;
   const { grid, stockByKanban, skipped, targetArea, navTerm } = nav;
 
@@ -84,11 +88,19 @@ export default function HangarScreen({ store, notice, setNotice, devToggle = nul
   const { chooseTool, choosePathType, finishDrawing, cancelDrawing, rotatePreset, changeArea, rotateAreaBy, fitArea, updateArea } = drawing;
   const { removeSelected, setPathWidth, toggleSnap, startTimelapse, stopTimelapse } = drawing;
 
+  // Duplo clique noutro prédio do pátio (visto de dentro do hangar): voa para dentro dele.
+  // Com a ferramenta de área ou caminho, o duplo clique é desenho: não troca de hangar (perderia o rascunho).
+  const onEnterOtherRef = useRef(null);
+  onEnterOtherRef.current = (id, view) => {
+    if (flying || toolRef.current !== "select") return;
+    setSelected(null);
+    onEnterOther?.(id, view);
+  };
   useHangarScene({
-    canvas, layout, kanbanPositions, selectedId: selected, showStructure, showGrid,
+    canvas, layout, kanbanPositions, selectedId: selected, showStructure, showGrid, factory, activeId: store.activeId, active,
     refs: {
       toolRef, draftRef, pathTypeRef, snapRef, layerRefs, clearPreviewRef, zoomRef, focusRef, viewRef, viewOnlyRef,
-      marksRef, openSlotRef, navRef, selectedRef, presetRef, dayModeRef, timelapseRef, xrayRef, overlayRef,
+      marksRef, openSlotRef, navRef, selectedRef, presetRef, dayModeRef, timelapseRef, xrayRef, overlayRef, onEnterOtherRef, arriveRef, doorRef,
     },
     setters: { setLayout, setSelected, setSelectedSlotId, setNotice, setDraft, setCursorWorld, setCursorScreen },
   });
@@ -109,15 +121,15 @@ export default function HangarScreen({ store, notice, setNotice, devToggle = nul
     }
   };
 
-  useKeyboardShortcuts({ layout, setLayout, setNotice, viewOnly, tool, selected, areaPreset, rotatePreset, rotateAreaBy, changeArea, rotateKanban, stepHistory });
+  useKeyboardShortcuts({ enabled: active && !flying, layout, setLayout, setNotice, viewOnly, tool, selected, areaPreset, rotatePreset, rotateAreaBy, changeArea, rotateKanban, stepHistory });
   useEffect(() => {
     if (focusedSlotId) document.getElementById("slot-" + focusedSlotId)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [focusedSlotId, inspectedKanban]);
   return (
-    <div className={viewOnly ? "log-app log-view-only" : "log-app"}>
+    <div className={"log-app" + (viewOnly ? " log-view-only" : "") + (flying ? " log-flying" : "")} style={active ? undefined : { display: "none" }} inert={flying ? "" : undefined}>
       <TopBar
         building={factory.buildings.find((b) => b.id === store.activeId)}
-        onGoSite={() => store.setMode("site")}
+        onGoSite={onLeave || (() => store.setMode("site"))}
         query={query}
         onQuery={changeQuery}
         searchResults={searchResults}
@@ -245,6 +257,8 @@ export default function HangarScreen({ store, notice, setNotice, devToggle = nul
       {inventoryOpen && (
         <InventoryDrawer
           layout={layout}
+          factory={factory}
+          activeId={store.activeId}
           viewOnly={viewOnly}
           onClose={() => setInventoryOpen(false)}
           onAddItem={addItem}
@@ -254,8 +268,9 @@ export default function HangarScreen({ store, notice, setNotice, devToggle = nul
           onDemoAreas={addDemoAreas}
           onDemoContents={applyDemoContents}
           onDemoStock={applyDemoStock}
-          onOpenKanban={(id, slotId) => {
+          onOpenKanban={(id, slotId, buildingId = store.activeId) => {
             setInventoryOpen(false);
+            if (buildingId !== store.activeId) return onGoToBox?.({ buildingId, kanbanId: id, slotId });
             openKanban(id, slotId);
           }}
         />

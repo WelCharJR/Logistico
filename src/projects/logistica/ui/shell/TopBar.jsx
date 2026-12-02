@@ -30,7 +30,7 @@ function useDismiss(open, close) {
 }
 
 // Barra superior: marca e caminho, busca de material, mensagem de status, relógio e ações.
-// mode "site" (pátio): caminho "Fábrica", busca desligada e só o botão "+ Hangar".
+// mode "site" (pátio): caminho "Fábrica", busca (na fábrica inteira) e só o botão "+ Hangar".
 // mode "hangar": caminho "Fábrica › H-01 Nome" (building = { id, name }); "Fábrica" chama onGoSite.
 export default function TopBar({
   mode = "hangar",
@@ -115,10 +115,10 @@ export default function TopBar({
         </div>
       </div>
 
-      {site ? (
-        <SearchBox query="" onQuery={() => {}} disabled placeholder="Entre num hangar para buscar" />
-      ) : (
+      {onQuery ? (
         <SearchBox query={query} onQuery={onQuery} searchResults={searchResults} searchGroups={searchGroups} onPickResult={onPickResult} recent={recent} favs={favs} onToggleFav={onToggleFav} />
+      ) : (
+        <SearchBox query="" onQuery={() => {}} disabled placeholder="Entre num hangar para buscar" />
       )}
 
       {/* indicadores: um selo com a pior situação; clique abre os cards */}

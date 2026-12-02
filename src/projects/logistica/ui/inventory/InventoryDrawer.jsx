@@ -1,10 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, FlaskConical, LayoutGrid, Package, Plane, Search, Upload, X } from "lucide-react";
-import { groupInventory } from "../../domain/stock/inventoryGroups.js";
+import { boxesByHangar, groupInventory } from "../../domain/stock/inventoryGroups.js";
 
 // Gaveta "Materiais": cadastro de itens, backup e estoque agrupado por material (as caixas de cada
-// material só aparecem ao abrir o grupo).
-export default function InventoryDrawer({ layout, viewOnly, onClose, onAddItem, onRemoveItem, onExportBackup, onImportBackup, onDemoStock, onDemoContents, onDemoAreas, onOpenKanban }) {
+// material só aparecem ao abrir o grupo). Com a fábrica (factory), o estoque é o de todos os hangares
+// e as caixas de cada material ficam numa linha por hangar (só a do hangar ativo começa aberta);
+// só as caixas do hangar ativo (activeId) podem ser removidas daqui.
+// onOpenKanban(kanbanId, slotId, buildingId).
+export default function InventoryDrawer({ layout, factory = null, activeId = null, viewOnly, onClose, onAddItem, onRemoveItem, onExportBackup, onImportBackup, onDemoStock, onDemoContents, onDemoAreas, onOpenKanban }) {
   // Botões de exemplo pedem um segundo clique: "stock" | "contents" | null
   const [confirmDemo, setConfirmDemo] = useState(null);
   // Linhas saindo: encolhem (200 ms) e só então o item é removido, para a lista não pular.
@@ -51,7 +54,10 @@ export default function InventoryDrawer({ layout, viewOnly, onClose, onAddItem, 
   const [slotChoice, setSlotChoice] = useState("next");
   const [filter, setFilter] = useState("");
   const [expanded, setExpanded] = useState(() => new Set());
-  const groups = useMemo(() => groupInventory(layout.kanbans, filter), [layout.kanbans, filter]);
+  // hangares abertos dentro de um material ("código|H-02" → bool); sem escolha, só o ativo abre
+  const [hangarOpen, setHangarOpen] = useState(() => new Map());
+  const source = factory || layout.kanbans;
+  const groups = useMemo(() => groupInventory(source, filter), [source, filter]);
   const boxCount = groups.reduce((n, g) => n + g.boxes.length, 0);
   const toggleGroup = (code) =>
     setExpanded((s) => {
@@ -61,6 +67,11 @@ export default function InventoryDrawer({ layout, viewOnly, onClose, onAddItem, 
       return next;
     });
   const where = (ids) => (ids.length > 3 ? ids.slice(0, 3).join(", ") + " +" + (ids.length - 3) : ids.join(", "));
+  // com a fábrica, os kanbans vêm como "H-02 K-01": em vários hangares, conta os hangares
+  const whereOf = (g) => {
+    const hangars = new Set(g.boxes.map((b) => b.buildingId).filter(Boolean));
+    return hangars.size > 1 ? hangars.size + " hangares" : where(g.kanbans);
+  };
   const submitItem = (e) => {
     e.preventDefault();
     if (!code.trim()) return;
@@ -75,6 +86,34 @@ export default function InventoryDrawer({ layout, viewOnly, onClose, onAddItem, 
     setCode("");
     setName("");
     setSlotChoice("next");
+  };
+
+  // Uma caixa: abre no kanban (ou entra no hangar dela); só as do hangar ativo podem ser removidas.
+  const boxRow = ({ kanban, slot, buildingId = activeId }) => {
+    const here = buildingId === activeId;
+    const gone = here && leaving.has(kanban.id + slot.id);
+    return (
+      <div
+        key={buildingId + kanban.id + slot.id}
+        className="log-inv-row"
+        data-leaving={gone || undefined}
+        onTransitionEnd={(e) => e.target === e.currentTarget && gone && finishRemove(kanban.id, slot.id)}
+      >
+        <div className="log-inv-cols">
+          <button className="log-inv-main" onClick={() => onOpenKanban(kanban.id, slot.id, buildingId)} title={here ? "Abrir a caixa no kanban" : "Entrar no " + buildingId + " e ir até a caixa"}>
+            {buildingId && <span className="log-code">{buildingId}</span>} <span className="log-code">{kanban.id}</span> <span>Caixa {slot.id}</span>
+          </button>
+          <em>
+            {slot.qty} {slot.unit}
+          </em>
+          {!viewOnly && here && (
+            <button className="log-inv-remove" aria-label={"Remover " + slot.code + " de " + kanban.id + " " + slot.id} onClick={() => startRemove(kanban.id, slot.id)} disabled={leaving.has(kanban.id + slot.id)}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -207,37 +246,31 @@ export default function InventoryDrawer({ layout, viewOnly, onClose, onAddItem, 
                     <span>
                       <b>{g.code}</b>
                       <small>
-                        {g.name || "Sem descrição"} · {g.boxes.length} {g.boxes.length === 1 ? "caixa" : "caixas"} em {where(g.kanbans)}
+                        {g.name || "Sem descrição"} · {g.boxes.length} {g.boxes.length === 1 ? "caixa" : "caixas"} em {whereOf(g)}
                       </small>
                     </span>
                     <em>{g.mixedUnits ? "várias unid." : g.qty + " " + g.unit}</em>
                   </button>
-                  {open && (
-                    <div className="log-inv-boxes">
-                      {g.boxes.map(({ kanban, slot }) => (
-                        <div
-                          key={kanban.id + slot.id}
-                          className="log-inv-row"
-                          data-leaving={leaving.has(kanban.id + slot.id) || undefined}
-                          onTransitionEnd={(e) => e.target === e.currentTarget && leaving.has(kanban.id + slot.id) && finishRemove(kanban.id, slot.id)}
-                        >
-                          <div className="log-inv-cols">
-                            <button className="log-inv-main" onClick={() => onOpenKanban(kanban.id, slot.id)} title="Abrir a caixa no kanban">
-                              <span className="log-code">{kanban.id}</span> <span>Caixa {slot.id}</span>
-                            </button>
-                            <em>
-                              {slot.qty} {slot.unit}
-                            </em>
-                            {!viewOnly && (
-                              <button className="log-inv-remove" aria-label={"Remover " + slot.code + " de " + kanban.id + " " + slot.id} onClick={() => startRemove(kanban.id, slot.id)} disabled={leaving.has(kanban.id + slot.id)}>
-                                <X size={14} />
-                              </button>
-                            )}
-                          </div>
+                  {open &&
+                    boxesByHangar(g.boxes, activeId).map((h) => {
+                      if (h.buildingId === null) return <div key="all" className="log-inv-boxes">{h.boxes.map(boxRow)}</div>;
+                      const key = g.code + "|" + h.buildingId;
+                      const shown = hangarOpen.get(key) ?? h.buildingId === activeId;
+                      return (
+                        <div key={key} className={"log-inv-hangar" + (shown ? " open" : "")}>
+                          <button className="log-inv-hangar-head" aria-expanded={shown} onClick={() => setHangarOpen((m) => new Map(m).set(key, !shown))}>
+                            <ChevronRight size={13} className="log-inv-chev" aria-hidden="true" />
+                            <span className="log-code">{h.buildingId}</span>
+                            <span className="log-inv-hangar-name">{h.buildingName || "Sem nome"}</span>
+                            <small>
+                              {h.boxes.length} {h.boxes.length === 1 ? "caixa" : "caixas"}
+                            </small>
+                            <em>{g.mixedUnits ? "" : h.qty + " " + g.unit}</em>
+                          </button>
+                          {shown && <div className="log-inv-boxes">{h.boxes.map(boxRow)}</div>}
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      );
+                    })}
                 </div>
               );
             })

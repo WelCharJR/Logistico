@@ -3,12 +3,13 @@ import { collisionAt } from "../domain/hangar/placement.js";
 import { moveArea } from "../domain/hangar/stationLayout.js";
 
 // Atalhos de teclado: desfazer/refazer, girar a prévia da estação, mover e girar o item selecionado.
-// Não disparam enquanto se digita num campo.
-export function useKeyboardShortcuts({ layout, setLayout, setNotice, viewOnly, tool, selected, areaPreset, rotatePreset, rotateAreaBy, changeArea, rotateKanban, stepHistory }) {
+// Não disparam enquanto se digita num campo, nem com a tela escondida ou voando (enabled: false).
+export function useKeyboardShortcuts({ enabled = true, layout, setLayout, setNotice, viewOnly, tool, selected, areaPreset, rotatePreset, rotateAreaBy, changeArea, rotateKanban, stepHistory }) {
   const stepHistoryRef = useRef(stepHistory);
   stepHistoryRef.current = stepHistory;
 
   useEffect(() => {
+    if (!enabled) return undefined;
     const onKeyDown = (event) => {
       const typing = event.target instanceof HTMLElement && (event.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName));
       // Ctrl+Z desfaz, Ctrl+Shift+Z / Ctrl+Y refaz (nos campos de texto fica o desfazer do próprio campo)
@@ -78,5 +79,5 @@ export function useKeyboardShortcuts({ layout, setLayout, setNotice, viewOnly, t
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   // O handler fica atualizado porque rotateKanban (useHangarActions) muda de identidade a cada render; envolvê-lo em useCallback deixaria R/WASD desatualizados.
-  }, [layout, rotateKanban, selected, setNotice, tool, viewOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, layout, rotateKanban, selected, setNotice, tool, viewOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 }

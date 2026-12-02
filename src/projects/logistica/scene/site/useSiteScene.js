@@ -1,14 +1,18 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { siteBounds } from "../../domain/factory/site.js";
 import { createSiteStage } from "./siteStage.js";
 import { createSiteLayer } from "./createSiteLayer.js";
 import { attachSitePointer } from "./sitePointer.js";
+import { flyIn, flyOut } from "./flyIn.js";
 
 // Cena do pátio com o próprio palco: renderizador, luzes, câmera e mouse/teclado sobre a camada
 // do pátio. A cena é montada uma vez; mudanças na fábrica passam por layer.sync (só refaz o que mudou).
 // refs (opcional): viewRef guarda a câmera entre montagens ({ angle, radius, x, z }); frameRef
 // recebe a função que enquadra o pátio inteiro (suave). Prédio novo também reenquadra.
+// flyRef recebe { enter(id, onDone), view() } (voo de entrada num hangar); returnRef, se tiver
+// { id, to } ao montar, faz o voo de volta: da vista salva em viewRef (o portão) até `to`
+// (null = o pátio enquadrado), com o telhado de 0 a 1.
 // setters: setSelectedBuilding(id|null), onMove(id, pose), onRotate(id, deg, free), onEnter(id).
 export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, setters = {} }) {
   const factoryRef = useRef(factory);
@@ -27,12 +31,15 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
     apiRef.current?.layer.setSelected(selectedId);
   }, [selectedId]);
 
-  useEffect(() => {
+  // antes de pintar (com o primeiro quadro já desenhado): na volta do hangar, o pátio entra no
+  // lugar da outra tela sem um quadro vazio no meio
+  useLayoutEffect(() => {
     const host = canvas.current;
     if (!host) return undefined;
     const viewRef = refs.viewRef;
     const stage = createSiteStage(host, siteBounds(factoryRef.current));
     const { scene, camera, renderer, controls } = stage;
+    const framed = { angle: controls.angle, radius: controls.radius, x: controls.target.x, z: controls.target.z };
     const saved = viewRef?.current;
     if (saved && !saved.reset) {
       Object.assign(controls, { angle: saved.angle, angleGoal: saved.angle, radius: saved.radius, radiusGoal: saved.radius });
@@ -53,6 +60,18 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
     };
     if (refs.frameRef) refs.frameRef.current = frameAll;
     apiRef.current = { layer, sync };
+    const buildingOf = (id) => factoryRef.current.buildings.find((b) => b.id === id);
+    if (refs.flyRef) {
+      refs.flyRef.current = {
+        view: () => ({ angle: controls.angle, radius: controls.radius, x: controls.target.x, z: controls.target.z }),
+        enter: (id, onDone) => buildingOf(id) && flyIn(stage, layer, buildingOf(id), { onDone }),
+      };
+    }
+    const back = refs.returnRef?.current;
+    if (back && buildingOf(back.id) && saved && !saved.reset) {
+      // só esquece o pedido no fim do voo (o StrictMode monta duas vezes)
+      flyOut(stage, layer, buildingOf(back.id), saved, back.to || framed, { onDone: () => (refs.returnRef.current = null) });
+    }
     // Proxy dos setters: sempre os mais recentes (a cena não é recriada quando o app troca as funções).
     const setterProxy = new Proxy({}, { get: (_, name) => settersRef.current?.[name] });
     let resyncFrame = 0;
@@ -71,16 +90,19 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
     const timer = new THREE.Timer();
     timer.connect(document);
     const size = new THREE.Vector2();
-    renderer.setAnimationLoop((time) => {
+    const frame = (time) => {
       timer.update(time);
+      stage.flight?.update(time);
       stage.updateCamera(Math.min(0.1, timer.getDelta()));
       layer.update(camera, renderer.getSize(size).y);
       renderer.render(scene, camera);
       // info.autoReset (padrão): zera no início de cada render(); lido logo depois, é o quadro inteiro.
       last.calls = renderer.info.render.calls;
       last.triangles = renderer.info.render.triangles;
-    });
-    if (import.meta.env?.DEV) window.__site = { renderer, scene, camera, layer, stats: () => ({ ...last }) };
+    };
+    renderer.setAnimationLoop(frame);
+    frame(document.timeline?.currentTime ?? performance.now()); // relógio do quadro (o próximo rAF vem depois)
+    if ((import.meta.env?.DEV || import.meta.env?.VITE_PERF === "1")) window.__site = { renderer, scene, camera, layer, stats: () => ({ ...last }) };
 
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => stage.resize()) : null;
     observer?.observe(host);
@@ -96,9 +118,15 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
       timer.dispose();
       apiRef.current = null;
       if (refs.frameRef) refs.frameRef.current = () => {};
-      layer.dispose();
-      stage.dispose();
-      if (import.meta.env?.DEV && window.__site?.renderer === renderer) delete window.__site;
+      if (refs.flyRef) refs.flyRef.current = null;
+      stage.flight?.cancel();
+      // descarte fora do quadro da troca de tela (ele já está pesado: o hangar aparece nele)
+      renderer.domElement.remove();
+      setTimeout(() => {
+        layer.dispose();
+        stage.dispose();
+      }, 0);
+      if ((import.meta.env?.DEV || import.meta.env?.VITE_PERF === "1") && window.__site?.renderer === renderer) delete window.__site;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 }

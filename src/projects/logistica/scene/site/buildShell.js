@@ -36,6 +36,7 @@ export function buildShell(building) {
   extras.updateMatrixWorld(true);
 
   const opaque = [];
+  const roof = [];
   const glass = [];
   const textMeshes = [];
   const owned = new Set([grey, blue, concrete]);
@@ -66,14 +67,14 @@ export function buildShell(building) {
       const arr = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) color.toArray(arr, i * 3);
       g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
-      (m.transparent ? glass : opaque).push(g);
+      (m === grey || m === blue ? roof : m.transparent ? glass : opaque).push(g);
     });
   collect(structure);
   collect(extras);
 
   const group = new THREE.Group();
   const geometries = [];
-  const add = (list, material) => {
+  const add = (list, material, role) => {
     if (!list.length) return;
     const g = mergeGeometries(list);
     list.forEach((x) => x.dispose());
@@ -81,11 +82,15 @@ export function buildShell(building) {
     const mesh = new THREE.Mesh(g, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    if (role) mesh.userData.role = role;
     group.add(mesh);
   };
   const opaqueMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 });
   const glassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.75 });
+  // telhado à parte, com material próprio, para poder esmaecer sem afetar o resto da casca
+  const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 });
   add(opaque, opaqueMat);
+  add(roof, roofMat, "roof");
   add(glass, glassMat);
   textMeshes.forEach((mesh) => group.add(mesh));
 
@@ -98,7 +103,7 @@ export function buildShell(building) {
   group.dispose = () => {
     geometries.forEach((g) => g.dispose());
     textMeshes.forEach((mesh) => mesh.geometry.dispose());
-    [opaqueMat, glassMat, ...[...owned].filter((m) => m.map)].forEach((m) => {
+    [opaqueMat, roofMat, glassMat, ...[...owned].filter((m) => m.map)].forEach((m) => {
       m.map?.dispose();
       m.dispose();
     });

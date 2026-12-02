@@ -11,7 +11,8 @@ import { orientedRect, sanitizeArea } from "../../domain/hangar/stationLayout.js
 import { flowLinks, stationState, supplyLinks } from "../../domain/stations/stationStatus.js";
 
 // Áreas e caminhos desenhados, varreduras de etapa, setas do fluxo e linhas de abastecimento.
-export function createDrawnLayer(stage, { layoutRef, timelapseRef, selectedRef }) {
+// initial: false não desenha nada na criação (quem cria chama sync depois, por partes).
+export function createDrawnLayer(stage, { layoutRef, timelapseRef, selectedRef }, { initial = true } = {}) {
   const { scene, kanbanMeshes, reducedMotion, drawnById, drawnMeshes } = stage;
   // Áreas e caminhos: cada um é refeito só quando os próprios dados mudam.
   // Área = piso colorido + faixa zebrada/nome/andon + estação (gabarito e peça), num grupo só:
@@ -138,7 +139,7 @@ export function createDrawnLayer(stage, { layoutRef, timelapseRef, selectedRef }
       if (flow) scene.add(flow.group);
     }
   };
-  syncDrawn(layoutRef.current.areas, layoutRef.current.paths);
+  if (initial) syncDrawn(layoutRef.current.areas, layoutRef.current.paths);
   const drawnRoot = (id) => drawnById.get("area:" + id)?.root;
   let supply = null;
   const showSupply = (id) => {
