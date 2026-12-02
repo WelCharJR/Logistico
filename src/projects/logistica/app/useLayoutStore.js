@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { layoutOf, migrateV1, withLayout } from "../domain/factory/factory.js";
 import { restoreSiteChecked, updateBuilding } from "../domain/factory/site.js";
+import { hangarsOf, isHangar } from "../domain/factory/buildingTypes.js";
 import { minHallFor } from "../domain/hangar/hallSize.js";
 import { hangarParam, parseHangarParam, withoutHangarParam } from "../domain/search/searchFactory.js";
 import { loadFactory, saveFactory, STORAGE_WARN_CHARS } from "./factoryStorage.js";
@@ -9,7 +10,7 @@ import { emptyHistory, record as recordHistory, redo as redoHistory, undo as und
 const FULL_NOTICE = "Não foi possível salvar: o armazenamento do navegador está cheio. Exporte um backup.";
 const UNSAVABLE_NOTICE = "Não foi possível salvar neste navegador. Exporte um backup.";
 let warnedUnsavable = false; // aviso de "não consegue salvar" no máximo uma vez por sessão
-const droppedNotice = (n) => `${n} prédio(s) com dados inválidos foram ignorados.`;
+const droppedNotice = (n) => `${n} item(ns) do pátio com dados inválidos foram ignorados.`;
 let warnedDropped = false; // aviso de "prédios ignorados" no máximo uma vez por sessão
 let warnedNearlyFull = false; // aviso de "quase cheio" no máximo uma vez por sessão
 
@@ -50,10 +51,11 @@ export function useLayoutStore({ devData, setNotice }) {
     // o link já foi usado: recarregar a página não reabre o hangar nem repete o aviso
     if (link.asked && typeof history !== "undefined") history.replaceState(history.state, "", location.pathname + withoutHangarParam(location.search) + location.hash);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Ao abrir: o hangar do link; sem link, pátio se houver mais de um hangar; com um só, direto no hangar.
+  // Ao abrir: o hangar do link; sem link, pátio se houver mais de um prédio (de qualquer tipo); com
+  // um só, direto no hangar. O hangar ativo é sempre um hangar (o primeiro, sem link).
   const [mode, setMode] = useState(() => (link.id ? "hangar" : link.asked || base.buildings.length > 1 ? "site" : "hangar"));
-  const [activeId, setActiveId] = useState(() => link.id || base.buildings[0].id);
-  const [layout, setLayout] = useState(() => (link.id ? layoutOf(base.buildings.find((b) => b.id === link.id)) : devData?.layout || layoutOf(base.buildings[0])));
+  const [activeId, setActiveId] = useState(() => link.id || hangarsOf(base)[0].id);
+  const [layout, setLayout] = useState(() => (link.id ? layoutOf(base.buildings.find((b) => b.id === link.id)) : devData?.layout || layoutOf(hangarsOf(base)[0])));
   const factory = useMemo(() => withLayout(base, activeId, layout), [base, activeId, layout]);
   const factoryNowRef = useRef(factory);
   factoryNowRef.current = factory;
@@ -107,7 +109,7 @@ export function useLayoutStore({ devData, setNotice }) {
       const n = next.buildings.find((o) => o.id === b.id);
       if (!n) historiesRef.current.delete(b.id);
     }
-    const active = next.buildings.find((b) => b.id === activeId) || next.buildings[0];
+    const active = next.buildings.find((b) => b.id === activeId && isHangar(b)) || hangarsOf(next)[0];
     setBase(next);
     setActiveId(active.id);
     loadLayout(layoutOf(active));
@@ -143,7 +145,7 @@ export function useLayoutStore({ devData, setNotice }) {
   const openHangar = (id, { show = true } = {}) => {
     const f = factoryNowRef.current;
     const b = f.buildings.find((o) => o.id === id);
-    if (!b) return;
+    if (!b || !isHangar(b)) return; // prédio sem conteúdo: não há o que abrir
     setBase(f);
     setActiveId(id);
     loadLayout(layoutOf(b));
@@ -154,8 +156,9 @@ export function useLayoutStore({ devData, setNotice }) {
     historiesRef.current.clear();
     siteHistoryRef.current = emptyHistory();
     setBase(next);
-    setActiveId(next.buildings[0].id);
-    loadLayout(layoutOf(next.buildings[0]));
+    const first = hangarsOf(next)[0];
+    setActiveId(first.id);
+    loadLayout(layoutOf(first));
     bumpHistory((n) => n + 1);
   };
   const stepHistory = mode === "site" ? stepSiteHistory : stepHangarHistory;

@@ -1,8 +1,9 @@
 // Dados de teste de estresse (só em desenvolvimento): o mesmo formato do layout salvo, com os
-// valores reais mais difíceis para a interface. Escolhidos por ?data=worst|empty|one|many|factory|factory-many na URL.
+// valores reais mais difíceis para a interface. Escolhidos por ?data=worst|empty|one|many|factory|factory-many|factory-terrain|factory-models na URL.
 import { makeSlots, normalizeLayout } from "../domain/hangar/layout.js";
 import { HALL_DEFAULT, hallBounds } from "../domain/hangar/hallSize.js";
 import { makeFactory, makeHangar } from "../domain/factory/factory.js";
+import { factoryModels, factoryTerrain } from "./siteDatasets.js";
 
 const DAY = 86400000;
 const rect = (x0, z0, x1, z1) => [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
@@ -80,7 +81,7 @@ function factoryMany() {
   return makeFactory([big, small]);
 }
 
-export const DEV_DATASETS = { worst: "Pior caso", empty: "Vazio", one: "Um", many: "Muitos", factory: "Fábrica", "factory-many": "Fábrica cheia" };
+export const DEV_DATASETS = { worst: "Pior caso", empty: "Vazio", one: "Um", many: "Muitos", factory: "Fábrica", "factory-many": "Fábrica cheia", "factory-terrain": "Fábrica com terreno", "factory-models": "Fábrica com modelos de teste" };
 const BUILD = { worst, empty, one, many };
 
 // Conjunto pedido na URL (?data=...) ou null. Nunca em produção.
@@ -90,5 +91,7 @@ export function devDataset() {
   const key = new URLSearchParams(location.search).get("data");
   if (key === "factory") return { key, factory: factory10() };
   if (key === "factory-many") return { key, factory: factoryMany() };
+  if (key === "factory-terrain") return { key, factory: factoryTerrain(factory10()) }; // dev/siteDatasets.js
+  if (key === "factory-models") return { key, factory: factoryModels(factory10()) };
   return BUILD[key] ? { key, layout: BUILD[key]() } : null;
 }

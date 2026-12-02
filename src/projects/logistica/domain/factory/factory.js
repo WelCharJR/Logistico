@@ -1,6 +1,8 @@
 import { normalizeLayout } from "../hangar/layout.js";
 import { sanitizeHall } from "../hangar/hallSize.js";
 import { nextBuildingId } from "./ids.js";
+import { BUILDING_TYPES, isHangar, makeBuilding, typeOf } from "./buildingTypes.js";
+import { sanitizeSurfaces } from "./surfaces.js";
 
 export function makeHangar(layout, { id = "H-01", name = "Hangar 1", x = 0, z = 0, rotation = 0 } = {}) {
   const { hall, gates, docks, ...content } = layout;
@@ -15,7 +17,7 @@ export const layoutOf = (building) => ({
   docks: building.docks,
 });
 
-export const makeFactory = (buildings) => ({ version: 2, site: { ground: "grass" }, buildings });
+export const makeFactory = (buildings, surfaces = [], ground = "grass") => ({ version: 2, site: { ground, surfaces }, buildings });
 
 export const migrateV1 = (rawLayoutV1) => makeFactory([makeHangar(normalizeLayout(rawLayoutV1))]);
 
@@ -36,8 +38,8 @@ export function withLayout(factory, id, layout) {
 
 const isList = (v) => Array.isArray(v);
 
-const validBuilding = (b) =>
-  b && typeof b.id === "string" && b.content && isList(b.content.kanbans) && isList(b.content.areas) && isList(b.content.paths);
+const hasContent = (b) => b.content && isList(b.content.kanbans) && isList(b.content.areas) && isList(b.content.paths);
+const validBuilding = (b) => b && typeof b.id === "string" && (typeOf(b.type) !== "hangar" || hasContent(b));
 
 const gate = (v) => (v === undefined || v === null ? true : Boolean(v));
 const docksOf = (v) => (Number.isFinite(v) ? Math.min(2, Math.max(0, Math.round(v))) : 2);
@@ -54,14 +56,23 @@ function sanitizeBuilding(b, id) {
   });
   return {
     ...base,
-    type: typeof b.type === "string" ? b.type : "hangar",
+    type: "hangar",
     gates: { start: gate(b.gates?.start), end: gate(b.gates?.end) },
     docks: docksOf(b.docks),
-    model: b.model ?? null,
+    model: modelOf(b.model),
   };
 }
 
-// Devolve { factory, dropped } ou null (versão errada, ou nenhum prédio aproveitável).
+const modelOf = (v) => (typeof v === "string" && v.length > 0 && v.length <= 40 ? v : null);
+
+function sanitizeOther(b, id) {
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  const type = typeOf(b.type);
+  const name = typeof b.name === "string" ? b.name : BUILDING_TYPES[type].label;
+  return makeBuilding(type, { id, name, x: num(b.x), z: num(b.z), rotation: num(b.rotation), width: b.width, depth: b.depth, height: b.height, model: modelOf(b.model) });
+}
+
+// Devolve { factory, dropped } ou null (versão errada, ou nenhum hangar aproveitável).
 // Prédios inválidos são descartados e contados; id repetido ganha o próximo livre.
 export function sanitizeFactory(raw) {
   if (!raw || raw.version !== 2 || !isList(raw.buildings)) return null;
@@ -73,12 +84,14 @@ export function sanitizeFactory(raw) {
       continue;
     }
     try {
-      const id = buildings.some((x) => x.id === b.id) ? nextBuildingId(buildings) : b.id;
-      buildings.push(sanitizeBuilding(b, id));
+      const hangar = typeOf(b.type) === "hangar";
+      const id = buildings.some((x) => x.id === b.id) ? nextBuildingId(buildings, hangar ? "H" : "P") : b.id;
+      buildings.push(hangar ? sanitizeBuilding(b, id) : sanitizeOther(b, id));
     } catch {
       dropped++;
     }
   }
-  if (buildings.length === 0) return null;
-  return { factory: { version: 2, site: { ground: raw.site?.ground ?? "grass" }, buildings }, dropped };
+  if (!buildings.some(isHangar)) return null;
+  const s = sanitizeSurfaces(raw.site?.surfaces);
+  return { factory: makeFactory(buildings, s.surfaces, raw.site?.ground ?? "grass"), dropped: dropped + s.dropped };
 }

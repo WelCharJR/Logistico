@@ -40,6 +40,20 @@ test("parseHangarParam aceita minúsculas e recusa inexistente", () => {
   assert.equal(parseHangarParam("", factory), null);
 });
 
+test("parseHangarParam não abre prédio que não é hangar", () => {
+  const withOther = { ...factory, buildings: [...factory.buildings, { id: "P-01", type: "refeitorio", name: "Refeitório 1", x: 200, z: 0, rotation: 0, width: 40, depth: 30, height: 7, model: null }] };
+  assert.equal(parseHangarParam("?hangar=p-01", withOther), null);
+  assert.equal(parseHangarParam("?hangar=h-01", withOther), "H-01");
+});
+
+test("busca e gaveta ignoram prédio sem conteúdo", () => {
+  const withOther = { ...factory, buildings: [...factory.buildings, { id: "P-01", type: "predio", name: "NAS1097", x: 200, z: 0, rotation: 0, width: 24, depth: 16, height: 8, model: null }] };
+  const found = searchFactory(withOther, "NAS1097", { firstId: "P-01" });
+  assert.deepEqual(found.map((r) => r.buildingId), ["H-01", "H-02"]);
+  const boxes = groupInventory(withOther).flatMap((g) => g.boxes);
+  assert.ok(boxes.length > 0 && boxes.every((b) => b.buildingId !== "P-01"));
+});
+
 test("groupInventory com fábrica marca o hangar de cada caixa", () => {
   const groups = groupInventory(factory);
   const nas = groups.find((g) => g.code === "NAS1097");

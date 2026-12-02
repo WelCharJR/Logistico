@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Boxes, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, Eye, Grid3x3, Layers, Moon, Navigation, Package, Plus, Ruler, SlidersHorizontal, Sun, SunMoon, TriangleAlert } from "lucide-react";
 import SearchBox from "./SearchBox.jsx";
+import SiteAddMenus from "../site/SiteAddMenus.jsx";
+import { useDismiss } from "../common/useDismiss.js";
 
 const DAY = {
   day: { icon: Sun, label: "Dia" },
@@ -8,36 +10,19 @@ const DAY = {
   cycle: { icon: SunMoon, label: "Ciclo dia e noite" },
 };
 
-// Painel que abre abaixo de um botão: fecha com Esc ou clique fora (sem desmarcar nada na cena).
-function useDismiss(open, close) {
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e) => ref.current && !ref.current.contains(e.target) && close();
-    const onKey = (e) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      close();
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [open, close]);
-  return ref;
-}
-
 // Barra superior: marca e caminho, busca de material, mensagem de status, relógio e ações.
-// mode "site" (pátio): caminho "Fábrica", busca (na fábrica inteira) e só o botão "+ Hangar".
+// mode "site" (pátio): caminho "Fábrica · N hangares" (hangarCount conta só os hangares, não os
+// outros prédios), busca (na fábrica inteira) e os menus "+ Prédio" e "+ Terreno" (SiteAddMenus:
+// onAddBuilding(type), onAddSurface(kind), onStartRoad()).
 // mode "hangar": caminho "Fábrica › H-01 Nome" (building = { id, name }); "Fábrica" chama onGoSite.
 export default function TopBar({
   mode = "hangar",
   building = null,
   hangarCount = 1,
   onGoSite = () => {},
-  onAddHangar = () => {},
+  onAddBuilding = () => {},
+  onAddSurface = () => {},
+  onStartRoad = () => {},
   query,
   onQuery,
   searchResults,
@@ -141,9 +126,7 @@ export default function TopBar({
 
       {site ? (
         <div className="log-actions">
-          <button className="log-btn primary" onClick={onAddHangar}>
-            <Plus size={16} /> <span>Hangar</span>
-          </button>
+          <SiteAddMenus onAddBuilding={onAddBuilding} onAddSurface={onAddSurface} onStartRoad={onStartRoad} />
         </div>
       ) : (
         <div className="log-actions">

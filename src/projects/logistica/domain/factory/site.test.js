@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SITE, footprint, overlaps, snapPose, canPlace, moveBuilding, addHangar, updateBuilding, removeBuilding, siteBounds, restoreSite, restoreSiteChecked } from "./site.js";
+import { SITE, footprint, overlaps, snapPose, canPlace, moveBuilding, addHangar, addBuilding, updateBuilding, removeBuilding, siteBounds, buildingBounds, restoreSite, restoreSiteChecked } from "./site.js";
 import { makeHangar, makeFactory, layoutOf } from "./factory.js";
+import { addSurface, addRoad } from "./siteSurfaces.js";
 import { minHallFor } from "../hangar/hallSize.js";
 
 const empty = { kanbans: [], areas: [], paths: [], hall: { width: 60, depth: 44 } };
@@ -177,4 +178,63 @@ test("restoreSiteChecked: par que já encostava em `now` não bloqueia restaura�
   // restaurar H-03 para cima de H-01 cria um encosto novo
   const bad = { ...before, buildings: [now.buildings[0], now.buildings[1], hangar("H-03", 20, 0)] };
   assert.equal(restoreSiteChecked(bad, now), null);
+});
+
+test("addBuilding de refeitório: P-01, 'Refeitório 1', sem colidir", () => {
+  const f = makeFactory([hangar("H-01")]);
+  const a = addBuilding(f, "refeitorio");
+  assert.equal(a.id, "P-01");
+  assert.equal(a.factory.buildings[1].name, "Refeitório 1");
+  const b = addBuilding(a.factory, "refeitorio");
+  assert.equal(b.id, "P-02");
+  assert.equal(b.factory.buildings[2].name, "Refeitório 2");
+  const [h, p1, p2] = b.factory.buildings;
+  assert.equal(overlaps(h, p1) || overlaps(h, p2) || overlaps(p1, p2), false);
+  assert.equal(addBuilding(f).id, "H-02");
+  assert.equal(addHangar(f).factory.buildings[1].name, "Hangar 2");
+});
+
+test("só o último hangar não pode ser apagado", () => {
+  const { factory } = addBuilding(makeFactory([hangar("H-01")]), "predio");
+  assert.equal(removeBuilding(factory, "H-01"), null);
+  assert.equal(removeBuilding(factory, "X"), null);
+  assert.deepEqual(removeBuilding(factory, "P-01").buildings.map((b) => b.id), ["H-01"]);
+});
+
+test("updateBuilding num prédio: altura presa e colisão recusada", () => {
+  const { factory } = addBuilding(makeFactory([hangar("H-01")]), "predio");
+  const up = updateBuilding(factory, "P-01", { height: 99, width: 1, name: "X", docks: 1, gates: { start: false } });
+  const b = up.buildings[1];
+  assert.deepEqual([b.height, b.width, b.name], [40, 8, "X"]);
+  assert.ok(!("docks" in b) && !("gates" in b));
+  assert.equal(updateBuilding(factory, "P-01", { width: 200, depth: 200 }), null);
+});
+
+test("updateBuilding num prédio que já encosta noutro: nome e altura mudam, tamanho ainda é checado", () => {
+  const { factory } = addBuilding(makeFactory([hangar("H-01")]), "predio");
+  // P-01 colado no hangar (como um prédio que veio assim de um backup)
+  const touching = { ...factory, buildings: factory.buildings.map((b) => (b.id === "P-01" ? { ...b, x: 0, z: 0 } : b)) };
+  const renamed = updateBuilding(touching, "P-01", { name: "Portaria" });
+  assert.equal(renamed.buildings[1].name, "Portaria");
+  assert.equal(updateBuilding(touching, "P-01", { height: 20 }).buildings[1].height, 20);
+  assert.equal(updateBuilding(touching, "P-01", { width: 30 }), null);
+});
+
+test("restoreSite devolve as peças da foto e não mexe no conteúdo dos hangares", () => {
+  const kanban = { id: "K-01", name: "", x: 0, z: 0, rotation: 0, slots: [] };
+  const old = addBuilding(makeFactory([hangar("H-01")]), "predio").factory;
+  const withRoad = addRoad(old, { points: [[0, 0], [10, 0]], closed: false, width: 8 }).factory;
+  const now = { ...withRoad, buildings: [{ ...withRoad.buildings[0], content: { ...empty, kanbans: [kanban] } }, { ...withRoad.buildings[1], height: 20 }] };
+  const back = restoreSite(old, now);
+  assert.deepEqual(back.site.surfaces, []);
+  assert.deepEqual(back.buildings[0].content.kanbans, [kanban]);
+  assert.equal(back.buildings[1].height, old.buildings[1].height);
+});
+
+test("siteBounds inclui a pista; buildingBounds não", () => {
+  const base = makeFactory([hangar("H-01")]);
+  const { factory } = addSurface(base, "runway", { x: 2000, z: 0 });
+  const wide = { ...factory, site: { ...factory.site, surfaces: [{ ...factory.site.surfaces[0], width: 3500 }] } };
+  assert.ok(siteBounds(wide).maxX >= 3750 + SITE.margin);
+  assert.deepEqual(buildingBounds(wide), siteBounds(base));
 });

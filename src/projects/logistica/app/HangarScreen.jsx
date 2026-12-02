@@ -90,11 +90,11 @@ export default function HangarScreen({ store, notice, setNotice, devToggle = nul
 
   // Duplo clique noutro prédio do pátio (visto de dentro do hangar): voa para dentro dele.
   // Com a ferramenta de área ou caminho, o duplo clique é desenho: não troca de hangar (perderia o rascunho).
+  // Casca de um prédio que não é hangar: não faz nada (hop recusa).
   const onEnterOtherRef = useRef(null);
   onEnterOtherRef.current = (id, view) => {
     if (flying || toolRef.current !== "select") return;
-    setSelected(null);
-    onEnterOther?.(id, view);
+    if (onEnterOther?.(id, view)) setSelected(null); // prédio que não é hangar: hop devolve false e nada muda
   };
   useHangarScene({
     canvas, layout, kanbanPositions, selectedId: selected, showStructure, showGrid, factory, activeId: store.activeId, active,

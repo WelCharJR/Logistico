@@ -1,6 +1,8 @@
 // Busca de material na fábrica inteira: as mesmas regras da busca do hangar (código ou descrição,
 // sem diferenciar maiúsculas; com um código escolhido, só ele), aplicadas a cada prédio.
 
+import { isHangar } from "../factory/buildingTypes.js";
+
 // Caixas de uma lista de kanbans que batem com a busca: [{ kanban, slot }] na ordem das estantes.
 export function matchSlots(kanbans, query, exactCode = null) {
   const term = String(query || "").trim().toLocaleLowerCase();
@@ -50,10 +52,10 @@ export function withoutHangarParam(search) {
   return rest ? "?" + rest : "";
 }
 
-// ?hangar=h-02 → "H-02" se o prédio existir; senão null.
+// ?hangar=h-02 → "H-02" se o hangar existir; senão null (um prédio que não é hangar não abre).
 export function parseHangarParam(search, factory) {
   const code = hangarParam(search);
-  return (code && factory?.buildings?.find((b) => b.id.toUpperCase() === code)?.id) || null;
+  return (code && factory?.buildings?.find((b) => isHangar(b) && b.id.toUpperCase() === code)?.id) || null;
 }
 
 // Até `max` resultados para a lista, sem esconder hangares: primeiro o melhor de cada hangar, depois

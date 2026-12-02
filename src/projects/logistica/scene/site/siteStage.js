@@ -12,7 +12,9 @@ export const spanOf = (b) => Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
 // Distância que enquadra os prédios (o terreno menos a margem, com uma folga), câmera a ~42° e abertura de 30°.
 export const frameRadius = (bounds, aspect = 16 / 10) => Math.max(40, spanOf(bounds) - 2 * SITE.margin + 30) * (aspect < 1 ? 2.2 : 1.35);
 
-export function createSiteStage(host, bounds) {
+// bounds: pátio inteiro (névoa, alcance, afastamento máximo); shadowBounds: só os prédios (sombra e
+// enquadramento inicial).
+export function createSiteStage(host, bounds, shadowBounds = bounds) {
   const width = Math.max(1, host.clientWidth);
   const height = Math.max(1, host.clientHeight);
   const scene = new THREE.Scene();
@@ -41,11 +43,14 @@ export function createSiteStage(host, bounds) {
   fill.position.set(30, 18, -10);
   scene.add(hemi, sun, sun.target, fill);
 
-  // Sombra e névoa acompanham o terreno (que cresce para caber todos os prédios).
-  const fitBounds = (b) => {
-    const cx = (b.minX + b.maxX) / 2;
-    const cz = (b.minZ + b.maxZ) / 2;
-    const half = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 6;
+  // A sombra cobre só os prédios (shadowBounds): uma pista de 3,5 km não pode esticar o mapa de
+  // sombra e borrar a dos hangares; o terreno só recebe sombra. Névoa, alcance da câmera e o
+  // afastamento máximo acompanham o pátio inteiro (bounds, com o terreno).
+  const fitBounds = (b, shadowBounds = b) => {
+    const s = shadowBounds;
+    const cx = (s.minX + s.maxX) / 2;
+    const cz = (s.minZ + s.maxZ) / 2;
+    const half = Math.hypot(s.maxX - s.minX, s.maxZ - s.minZ) / 2 + 6;
     sun.target.position.set(cx, 0, cz);
     sun.position.copy(SUN_DIR).multiplyScalar(half * 2).add(sun.target.position);
     Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: half * 4 });
@@ -96,8 +101,8 @@ export function createSiteStage(host, bounds) {
     controls.radiusGoal = THREE.MathUtils.clamp(controls.radiusGoal * factor, controls.minRadius, controls.maxRadius);
   };
 
-  fitBounds(bounds);
-  frame(bounds);
+  fitBounds(bounds, shadowBounds);
+  frame(shadowBounds); // abre enquadrando os prédios; afastar ainda alcança o pátio inteiro (maxRadius)
   placeCamera();
 
   const resize = () => {

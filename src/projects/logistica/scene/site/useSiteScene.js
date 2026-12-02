@@ -1,20 +1,25 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
-import { siteBounds } from "../../domain/factory/site.js";
+import { buildingBounds, siteBounds } from "../../domain/factory/site.js";
 import { createSiteStage } from "./siteStage.js";
 import { createSiteLayer } from "./createSiteLayer.js";
 import { attachSitePointer } from "./sitePointer.js";
+import { createRoadDraftMarks } from "./roadDraftMarks.js";
 import { flyIn, flyOut } from "./flyIn.js";
 
 // Cena do pátio com o próprio palco: renderizador, luzes, câmera e mouse/teclado sobre a camada
 // do pátio. A cena é montada uma vez; mudanças na fábrica passam por layer.sync (só refaz o que mudou).
 // refs (opcional): viewRef guarda a câmera entre montagens ({ angle, radius, x, z }); frameRef
-// recebe a função que enquadra o pátio inteiro (suave). Prédio novo também reenquadra.
+// recebe a função que enquadra os prédios (suave; afastar a câmera ainda alcança o terreno todo).
+// Prédio novo também reenquadra.
 // flyRef recebe { enter(id, onDone), view() } (voo de entrada num hangar); returnRef, se tiver
 // { id, to } ao montar, faz o voo de volta: da vista salva em viewRef (o portão) até `to`
 // (null = o pátio enquadrado), com o telhado de 0 a 1.
-// setters: setSelectedBuilding(id|null), onMove(id, pose), onRotate(id, deg, free), onEnter(id).
-export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, setters = {} }) {
+// selectedId: prédio ou peça de terreno. roadDraft: rascunho da ferramenta de rua ({ points, width,
+// closed }) ou null (ferramenta desligada); o trecho até o mouse é desenhado pela cena, sem React.
+// setters: os do sitePointer (setSelectedBuilding, onMove, onRotate, onEnter, onRoadPoint,
+// onRoadFinish, onMoveSurface, onRotateSurface).
+export function useSiteScene({ canvas, factory, selectedId = null, roadDraft = null, refs = {}, setters = {} }) {
   const factoryRef = useRef(factory);
   factoryRef.current = factory;
   const selectedRef = useRef(selectedId);
@@ -22,6 +27,8 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
   const settersRef = useRef(setters);
   settersRef.current = setters;
   const apiRef = useRef(null);
+  const draftRef = useRef(roadDraft);
+  draftRef.current = roadDraft;
 
   useEffect(() => {
     apiRef.current?.sync(factory);
@@ -31,13 +38,17 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
     apiRef.current?.layer.setSelected(selectedId);
   }, [selectedId]);
 
+  useEffect(() => {
+    apiRef.current?.drawDraft();
+  }, [roadDraft]);
+
   // antes de pintar (com o primeiro quadro já desenhado): na volta do hangar, o pátio entra no
   // lugar da outra tela sem um quadro vazio no meio
   useLayoutEffect(() => {
     const host = canvas.current;
     if (!host) return undefined;
     const viewRef = refs.viewRef;
-    const stage = createSiteStage(host, siteBounds(factoryRef.current));
+    const stage = createSiteStage(host, siteBounds(factoryRef.current), buildingBounds(factoryRef.current));
     const { scene, camera, renderer, controls } = stage;
     const framed = { angle: controls.angle, radius: controls.radius, x: controls.target.x, z: controls.target.z };
     const saved = viewRef?.current;
@@ -50,16 +61,24 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
     layer.setSelected(selectedRef.current);
 
     let known = new Set(factoryRef.current.buildings.map((b) => b.id));
-    const frameAll = () => stage.frame(layer.bounds(), { snap: false });
+    const frameAll = () => stage.frame(layer.buildingBounds(), { snap: false });
+    // rascunho da rua: pontos do app mais o trecho até o mouse (hover só vive aqui)
+    const draftMarks = createRoadDraftMarks(layer.root);
+    let hover = null;
+    const drawDraft = () => {
+      const d = draftRef.current;
+      if (!d) hover = null;
+      draftMarks.set(d ? { ...d, hover } : null);
+    };
     const sync = (next) => {
       layer.sync(next);
-      stage.fitBounds(layer.bounds());
+      stage.fitBounds(layer.bounds(), layer.buildingBounds());
       const ids = new Set(next.buildings.map((b) => b.id));
       if ([...ids].some((id) => !known.has(id))) frameAll(); // hangar novo: mostra onde ele caiu
       known = ids;
     };
     if (refs.frameRef) refs.frameRef.current = frameAll;
-    apiRef.current = { layer, sync };
+    apiRef.current = { layer, sync, drawDraft };
     const buildingOf = (id) => factoryRef.current.buildings.find((b) => b.id === id);
     if (refs.flyRef) {
       refs.flyRef.current = {
@@ -78,6 +97,13 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
     const detach = attachSitePointer(stage, layer, {
       getFactory: () => factoryRef.current,
       getSelected: () => selectedRef.current,
+      getTool: () => (draftRef.current ? "road" : null),
+      onRoadHover: (pt) => {
+        const next = pt ? [Math.round(pt.x) + 0, Math.round(pt.z) + 0] : null;
+        if (next?.[0] === hover?.[0] && next?.[1] === hover?.[1]) return;
+        hover = next;
+        drawDraft();
+      },
       setters: setterProxy,
       resync: () => {
         cancelAnimationFrame(resyncFrame);
@@ -102,7 +128,7 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
     };
     renderer.setAnimationLoop(frame);
     frame(document.timeline?.currentTime ?? performance.now()); // relógio do quadro (o próximo rAF vem depois)
-    if ((import.meta.env?.DEV || import.meta.env?.VITE_PERF === "1")) window.__site = { renderer, scene, camera, layer, stats: () => ({ ...last }) };
+    if ((import.meta.env?.DEV || import.meta.env?.VITE_PERF === "1")) window.__site = { renderer, scene, camera, layer, stage, stats: () => ({ ...last }), factory: () => factoryRef.current };
 
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => stage.resize()) : null;
     observer?.observe(host);
@@ -123,6 +149,7 @@ export function useSiteScene({ canvas, factory, selectedId = null, refs = {}, se
       // descarte fora do quadro da troca de tela (ele já está pesado: o hangar aparece nele)
       renderer.domElement.remove();
       setTimeout(() => {
+        draftMarks.dispose();
         layer.dispose();
         stage.dispose();
       }, 0);

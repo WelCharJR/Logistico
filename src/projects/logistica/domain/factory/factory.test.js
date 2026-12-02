@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { initialLayout, normalizeLayout } from "../hangar/layout.js";
 import { makeHangar, layoutOf, makeFactory, migrateV1, withLayout, sanitizeFactory } from "./factory.js";
 import { nextBuildingId } from "./ids.js";
+import { makeBackup, readBackup } from "./backup.js";
+import { demoFactory } from "../demo/demoFactory.js";
 
 test("v1 vira H-01 com os padrões da conversão", () => {
   const f = migrateV1({ ...initialLayout, hall: { width: 60, depth: 44 } });
   assert.equal(f.version, 2);
-  assert.deepEqual(f.site, { ground: "grass" });
+  assert.deepEqual(f.site, { ground: "grass", surfaces: [] });
   const [h] = f.buildings;
   assert.deepEqual([h.id, h.type, h.name, h.x, h.z, h.rotation, h.width, h.depth, h.docks, h.model], ["H-01", "hangar", "Hangar 1", 0, 0, 0, 60, 44, 2, null]);
   assert.deepEqual(h.gates, { start: true, end: true });
@@ -75,4 +77,50 @@ test("sanitizeFactory é idempotente em JSON", () => {
   const f1 = sanitizeFactory({ version: 2, buildings: [good("H-01"), good("H-01", 1)] }).factory;
   const f2 = sanitizeFactory(JSON.parse(JSON.stringify(f1))).factory;
   assert.deepEqual(f2, f1);
+});
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+test("fábrica v2 antiga (sem type, model e surfaces) carrega igual", () => {
+  const f = clone(demoFactory());
+  const novo = sanitizeFactory(clone(f)).factory;
+  f.buildings.forEach((b) => { delete b.type; delete b.model; });
+  delete f.site.surfaces;
+  const r = sanitizeFactory(f);
+  assert.equal(r.dropped, 0);
+  assert.deepEqual(r.factory.buildings.map((b) => b.type), f.buildings.map(() => "hangar"));
+  assert.deepEqual(r.factory, novo);
+  assert.deepEqual(r.factory.site.surfaces, []);
+});
+test("tipo desconhecido vira predio, sem content, gates nem docks", () => {
+  const f = clone(makeFactory([makeHangar(initialLayout)]));
+  f.buildings.push({ id: "P-01", type: "garagem", name: "G", content: { kanbans: [], areas: [], paths: [] }, gates: { start: true }, docks: 1 });
+  const b = sanitizeFactory(f).factory.buildings[1];
+  assert.equal(b.type, "predio");
+  assert.ok(!("content" in b) && !("gates" in b) && !("docks" in b));
+});
+test("prédio não-hangar tem medidas presas e id P; model só string até 40", () => {
+  const f = { version: 2, buildings: [makeHangar(initialLayout), { id: "P-01", type: "predio", width: 1, height: 99, model: "x".repeat(41) }, { id: "P-01", type: "refeitorio" }] };
+  const bs = sanitizeFactory(clone(f)).factory.buildings;
+  assert.deepEqual([bs[1].width, bs[1].height, bs[1].model], [8, 40, null]);
+  assert.deepEqual([bs[1].id, bs[2].id, bs[2].type], ["P-01", "P-02", "refeitorio"]);
+});
+test("fábrica sem hangar é inválida ao carregar e ao importar", () => {
+  const f = { version: 2, buildings: [{ id: "P-01", type: "predio" }] };
+  assert.equal(sanitizeFactory(f), null);
+  assert.equal(readBackup(makeBackup(f, new Date())), null);
+});
+test("peças inválidas somam em dropped", () => {
+  const f = clone(makeFactory([makeHangar(initialLayout)], [{ id: "S-01", kind: "road", points: [[0, 0]] }]));
+  const r = sanitizeFactory(f);
+  assert.equal(r.dropped, 1);
+  assert.deepEqual(r.factory.site.surfaces, []);
+});
+test("site.ground null cai em grass; model vazio vira null; 40 caracteres passa", () => {
+  const f = clone(makeFactory([makeHangar(initialLayout)]));
+  f.site.ground = null;
+  f.buildings[0].model = "";
+  assert.equal(sanitizeFactory(f).factory.site.ground, "grass");
+  assert.equal(sanitizeFactory(f).factory.buildings[0].model, null);
+  f.buildings[0].model = "x".repeat(40);
+  assert.equal(sanitizeFactory(f).factory.buildings[0].model, "x".repeat(40));
 });

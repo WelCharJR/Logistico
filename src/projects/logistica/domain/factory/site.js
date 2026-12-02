@@ -1,6 +1,8 @@
 // Regras do pátio (puras): colisão com folga, encaixe na grade, criar/mover/editar/apagar prédios.
 import { nextBuildingId } from "./ids.js";
 import { makeHangar, layoutOf } from "./factory.js";
+import { BUILDING_TYPES, OTHER_LIMITS, hangarsOf, isHangar, makeBuilding, typeOf } from "./buildingTypes.js";
+import { surfacesOf } from "./surfaces.js";
 import { sanitizeHall, minHallFor } from "../hangar/hallSize.js";
 
 export const SITE = { grid: 1, clearance: 6, margin: 40, freeStepDeg: 5 };
@@ -78,10 +80,21 @@ function* spiral(step = 10, maxRing = 60) {
   }
 }
 
-export function addHangar(factory, { name } = {}) {
-  const id = nextBuildingId(factory.buildings);
-  const n = Number(id.replace(/\D/g, ""));
-  const base = makeHangar(emptyHangarLayout(), { id, name: name ?? `Hangar ${n}` });
+// Hangar: H-NN, "Hangar N". Outros: P-NN e `${label} ${k}`, k = menor número ainda não usado com esse label.
+export function addBuilding(factory, type = "hangar", { name } = {}) {
+  const key = typeOf(type);
+  const hangar = key === "hangar";
+  const id = nextBuildingId(factory.buildings, hangar ? "H" : "P");
+  let base;
+  if (hangar) {
+    base = makeHangar(emptyHangarLayout(), { id, name: name ?? `Hangar ${Number(id.replace(/\D/g, ""))}` });
+  } else {
+    const label = BUILDING_TYPES[key].label;
+    const names = new Set(factory.buildings.map((b) => b.name));
+    let k = 1;
+    while (names.has(`${label} ${k}`)) k++;
+    base = makeBuilding(key, { id, name: name ?? `${label} ${k}` });
+  }
   for (const [x, z] of spiral()) {
     const b = { ...base, x, z };
     if (!collides(b, factory.buildings)) return { factory: { ...factory, buildings: [...factory.buildings, b] }, id };
@@ -89,9 +102,26 @@ export function addHangar(factory, { name } = {}) {
   throw new Error("Sem espaço livre no pátio");
 }
 
+export const addHangar = (factory, opts) => addBuilding(factory, "hangar", opts);
+
+const clampTo = ([lo, hi], v, fallback) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+
+function updateOther(factory, b, patch) {
+  const next = { ...b };
+  if (patch.name !== undefined) next.name = patch.name;
+  if (patch.width !== undefined) next.width = clampTo(OTHER_LIMITS.width, patch.width, b.width);
+  if (patch.depth !== undefined) next.depth = clampTo(OTHER_LIMITS.depth, patch.depth, b.depth);
+  if (patch.height !== undefined) next.height = clampTo(OTHER_LIMITS.height, patch.height, b.height);
+  // nome e altura não mudam a planta: só a largura ou a profundidade passam pela colisão
+  const footprintChanged = next.width !== b.width || next.depth !== b.depth;
+  if (footprintChanged && collides(next, factory.buildings)) return null;
+  return { ...factory, buildings: factory.buildings.map((o) => (o.id === b.id ? next : o)) };
+}
+
 export function updateBuilding(factory, id, patch) {
   const b = find(factory, id);
   if (!b) return null;
+  if (!isHangar(b)) return updateOther(factory, b, patch);
   const next = { ...b };
   if (patch.name !== undefined) next.name = patch.name;
   if (patch.gates !== undefined) {
@@ -111,21 +141,23 @@ export function updateBuilding(factory, id, patch) {
 }
 
 export function removeBuilding(factory, id) {
-  if (factory.buildings.length <= 1 || !find(factory, id)) return null;
+  const b = find(factory, id);
+  if (!b || (isHangar(b) && hangarsOf(factory).length <= 1)) return null;
   return { ...factory, buildings: factory.buildings.filter((b) => b.id !== id) };
 }
 
 // Desfazer/refazer do pátio: volta as cascas (posição, giro, nome, tamanho, portões, docas e a
-// lista de prédios) da foto `snapshot`, mas o conteúdo de cada prédio que ainda existe é o de
+// lista de prédios) da foto `snapshot`, mas o conteúdo de cada hangar que ainda existe é o de
 // agora (o histórico do pátio não desfaz kanbans). O tamanho nunca fica menor que o conteúdo.
+// Prédios que não são hangar e o terreno (site.surfaces) voltam como estavam na foto.
 export function restoreSite(snapshot, current) {
   const buildings = snapshot.buildings.map((s) => {
     const now = find(current, s.id);
-    if (!now) return s;
+    if (!isHangar(s) || !now || !isHangar(now)) return s;
     const min = minHallFor(layoutOf(now));
     return { ...s, content: now.content, ...sanitizeHall({ width: Math.max(s.width, min.width), depth: Math.max(s.depth, min.depth) }) };
   });
-  return { ...current, buildings };
+  return { ...current, site: { ...current.site, surfaces: surfacesOf(snapshot) }, buildings };
 }
 
 const overlapPairs = (list) => {
@@ -143,10 +175,15 @@ export function restoreSiteChecked(snapshot, current) {
   return next;
 }
 
-export function siteBounds(factory) {
-  const pts = factory.buildings.flatMap(footprint);
+const boundsOf = (pts) => {
   const xs = pts.map((p) => p[0]);
   const zs = pts.map((p) => p[1]);
   const m = SITE.margin;
   return { minX: Math.min(...xs) - m, maxX: Math.max(...xs) + m, minZ: Math.min(...zs) - m, maxZ: Math.max(...zs) + m };
-}
+};
+
+export const buildingBounds = (factory) => boundsOf(factory.buildings.flatMap(footprint));
+
+// Prédios + todas as peças de terreno (rua: só os pontos, sem a largura).
+export const siteBounds = (factory) =>
+  boundsOf([...factory.buildings.flatMap(footprint), ...surfacesOf(factory).flatMap((s) => (s.kind === "road" ? s.points : footprint(s)))]);

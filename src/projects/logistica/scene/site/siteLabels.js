@@ -7,6 +7,8 @@ import { alertBadge, stockAlertsCached } from "../../domain/stock/stock.js";
 export const LABEL = { y: 13.5, hideBeyond: 700, px: 30 };
 
 const SEP = " · ";
+// Prédio alto (que não é hangar) leva o selo acima do telhado.
+const labelY = (b) => Math.max(LABEL.y, Number.isFinite(b.height) ? b.height + 3 : 0);
 const TONES = { red: "#e5484d", amber: "#d98a00" };
 
 export const alertsOf = (building) => stockAlertsCached(building.content?.kanbans ?? []);
@@ -126,10 +128,12 @@ export function createSiteLabels(parent) {
         entry.sprite.userData.text = labelText(building, counts);
         draw(entry);
       }
-      entry.sprite.position.set(building.x ?? 0, LABEL.y, building.z ?? 0);
+      entry.y = labelY(building);
+      entry.sprite.position.set(building.x ?? 0, entry.y, building.z ?? 0);
     },
     move(id, x, z) {
-      labels.get(id)?.sprite.position.set(x, LABEL.y, z);
+      const entry = labels.get(id);
+      entry?.sprite.position.set(x, entry.y ?? LABEL.y, z);
     },
     setSelected(id) {
       selectedId = id ?? null;

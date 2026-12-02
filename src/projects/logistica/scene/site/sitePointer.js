@@ -1,12 +1,22 @@
 import * as THREE from "three";
 import { releaseGoal, trackVelocity, velocityOf } from "../core/orbitMomentum.js";
 import { canPlace, snapPose } from "../../domain/factory/site.js";
+import { isHangar } from "../../domain/factory/buildingTypes.js";
+import { createSurfaceDrag } from "./surfacePointer.js";
 
 // Mouse, toque e teclado do pátio:
-// - clique numa casca seleciona, clique fora tira a seleção;
+// - clique numa casca seleciona; sem casca, a peça de terreno sob o ponto (surfaceAt); fora tira a seleção;
 // - arrastar uma casca move (fantasma verde ou vermelho; soltar onde não cabe volta à última pose válida);
+//   arrastar a peça de terreno JÁ selecionada move na grade (surfacePointer.js; peça não colide);
+//   sobre uma peça não selecionada o arrasto gira a câmera (pista e pavimento enchem a vista);
 // - arrastar o gramado gira e afasta a câmera (com embalo), roda do mouse e pinça aproximam;
-// - R gira o selecionado 90° (Shift+R, 5°); duplo clique numa casca entra nela.
+// - R gira o selecionado 90° (Shift+R, 5°): prédio ou retângulo de terreno (rua não gira); duplo
+//   clique num hangar entra nele (num prédio que não é hangar, só seleciona: não há nada dentro).
+// Com getTool() === "road" (ferramenta de rua): o clique põe um ponto (onRoadPoint, sem selecionar),
+// o duplo clique termina (onRoadFinish, sem entrar), mexer o mouse move o trecho fantasma
+// (onRoadHover) e arrastar continua girando a câmera.
+// setters: setSelectedBuilding(id|null) (prédio ou peça), onMove, onRotate, onEnter, onRoadPoint,
+// onRoadFinish, onMoveSurface(id, { dx, dz }), onRotateSurface(id, deg, free).
 // Devolve a função que desliga tudo.
 const CLICK_PX = 6;
 
@@ -14,7 +24,7 @@ const sameSpot = (a, b) => a.x === b.x && a.z === b.z && (a.rotation ?? 0) === (
 const typing = (el) =>
   !!el && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === "INPUT" && !/^(range|checkbox|radio|button)$/.test(el.type)));
 
-export function attachSitePointer(stage, layer, { getFactory, getSelected, setters, resync }) {
+export function attachSitePointer(stage, layer, { getFactory, getSelected, getTool = () => null, setters, resync, onRoadHover = () => {} }) {
   const { camera, renderer, controls, reducedMotion } = stage;
   const el = renderer.domElement;
   const raycaster = new THREE.Raycaster();
@@ -26,6 +36,8 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
   let down = null; // { x, y, lastX, lastY, id?, offset?, start?, pose?, lastValid?, valid?, dragging }
   let samples = [];
   const call = (name, ...args) => setters?.[name]?.(...args);
+  const road = () => getTool() === "road";
+  const surfaces = createSurfaceDrag(layer, { getFactory, call });
 
   const aim = (e) => {
     const rect = el.getBoundingClientRect();
@@ -49,7 +61,8 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
     el.setPointerCapture?.(e.pointerId);
     if (pointers.size > 1) {
       // segundo dedo: vira pinça (cancela o arrasto em andamento)
-      if (down?.dragging) cancelDrag();
+      if (down?.dragging && down.id) cancelDrag();
+      if (down?.surface) surfaces.cancel();
       const [a, b] = [...pointers.values()];
       pinch = Math.hypot(a.x - b.x, a.y - b.y);
       down = null;
@@ -57,12 +70,16 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
     }
     samples = [];
     down = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, dragging: false };
+    if (road()) return; // ferramenta de rua: clique põe ponto, arrastar gira a câmera
     const id = shellUnder(e);
     const b = id && getFactory().buildings.find((o) => o.id === id);
     const at = groundUnder(e);
     if (b && at) {
       const start = { x: b.x, z: b.z, rotation: b.rotation ?? 0 };
       Object.assign(down, { id, start, pose: start, lastValid: start, valid: true, offset: { x: at.x - b.x, z: at.z - b.z } });
+    } else if (!id) {
+      down.picked = surfaces.at(at); // clique sem arrasto seleciona esta peça
+      down.surface = surfaces.begin(at, getSelected());
     }
   };
 
@@ -87,7 +104,10 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
       return;
     }
     if (!down) {
-      el.style.cursor = shellUnder(e) ? "pointer" : "grab";
+      if (road()) {
+        el.style.cursor = "crosshair";
+        onRoadHover(groundUnder(e));
+      } else el.style.cursor = shellUnder(e) || surfaces.at(groundUnder(e)) ? "pointer" : "grab";
       return;
     }
     const dx = e.clientX - down.lastX;
@@ -101,7 +121,17 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
         layer.setDragging(down.id);
         el.style.cursor = "grabbing";
         if (getSelected() !== down.id) call("setSelectedBuilding", down.id);
+      } else if (down.surface) {
+        el.style.cursor = "grabbing";
+        if (getSelected() !== down.surface.id) call("setSelectedBuilding", down.surface.id);
       }
+    }
+    if (down.surface) {
+      if (!surfaces.move(down.surface, groundUnder(e))) {
+        down = null;
+        el.style.cursor = "grab";
+      }
+      return;
     }
     if (down.id) {
       if (lost(down)) {
@@ -143,8 +173,19 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
     const d = down;
     down = null;
     if (!d.dragging) {
-      // clique: casca seleciona, gramado (ou céu) tira a seleção
-      call("setSelectedBuilding", d.id ?? null);
+      if (road()) {
+        if (e.detail >= 2) return; // 2º clique do duplo clique: o dblclick conclui, sem ponto a mais
+        const at = groundUnder(e);
+        if (at) call("onRoadPoint", at);
+        return;
+      }
+      // clique: casca seleciona, depois a peça de terreno; gramado (ou céu) tira a seleção
+      call("setSelectedBuilding", d.id ?? d.picked ?? null);
+      return;
+    }
+    if (d.surface) {
+      if (surfaces.end(d.surface)) resync?.();
+      el.style.cursor = "pointer";
       return;
     }
     if (d.id) {
@@ -167,6 +208,7 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
 
   const onCancel = (e) => {
     pointers.delete(e.pointerId);
+    if (down?.surface) surfaces.cancel();
     if (down?.dragging && down.id) {
       if (lost(down)) {
         layer.setDragging(null);
@@ -177,8 +219,16 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
   };
 
   const onDoubleClick = (e) => {
+    if (road()) {
+      e.preventDefault();
+      call("onRoadFinish");
+      return;
+    }
     const id = shellUnder(e);
-    if (id) call("onEnter", id);
+    const b = id && getFactory().buildings.find((o) => o.id === id);
+    if (!b) return;
+    if (isHangar(b)) call("onEnter", id);
+    else call("setSelectedBuilding", id);
   };
 
   const onWheel = (e) => {
@@ -189,15 +239,21 @@ export function attachSitePointer(stage, layer, { getFactory, getSelected, sette
   const onKey = (e) => {
     if (e.code !== "KeyR" && e.key?.toLowerCase() !== "r") return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || typing(e.target) || down?.dragging) return;
-    if (el.closest(".log-flying")) return; // voo de entrada: girar o prédio mudaria o destino
+    if (el.closest(".log-flying") || road()) return; // voo de entrada: girar o prédio mudaria o destino
     const id = getSelected();
-    if (!id) return;
-    e.preventDefault();
-    call("onRotate", id, e.shiftKey ? 5 : 90, e.shiftKey);
+    const deg = e.shiftKey ? 5 : 90;
+    if (id && getFactory().buildings.some((b) => b.id === id)) {
+      e.preventDefault();
+      call("onRotate", id, deg, e.shiftKey);
+    } else if (surfaces.rotatable(id)) {
+      e.preventDefault();
+      call("onRotateSurface", id, deg, e.shiftKey);
+    }
   };
 
   const onLeave = () => {
     if (!down) el.style.cursor = "grab";
+    if (road()) onRoadHover(null);
   };
   const onContextMenu = (e) => e.preventDefault();
 

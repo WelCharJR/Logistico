@@ -43,3 +43,8 @@
 /* Voo de entrada/saída de um hangar: a tela inteira não recebe o mouse até a troca (o atributo
    inert também tira o foco e o teclado dos botões). */
 .log-flying, .log-flying * { pointer-events: none !important; }
+
+/* terreno: card da peça e painel da ferramenta de rua */
+.log-surface-title { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.log-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+.log-switch:disabled:hover { border-color: var(--line); }

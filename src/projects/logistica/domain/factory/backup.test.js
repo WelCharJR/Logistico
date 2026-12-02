@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initialLayout, normalizeLayout } from "../hangar/layout.js";
-import { migrateV1, sanitizeFactory } from "./factory.js";
+import { makeFactory, makeHangar, migrateV1, sanitizeFactory } from "./factory.js";
 import { makeBackup, readBackup } from "./backup.js";
 
 test("backup novo vai e volta igual", () => {
@@ -16,4 +16,8 @@ test("arquivo inválido ou de formato antigo devolve null", () => {
   const bad = makeBackup(migrateV1(initialLayout), new Date());
   bad.factory.buildings[0].content.kanbans[0].slots = [];
   assert.equal(readBackup(JSON.parse(JSON.stringify(bad))), null);
+});
+test("backup com prédio sem conteúdo é aceito", () => {
+  const f = makeFactory([makeHangar(initialLayout), { id: "P-01", type: "predio", name: "P", x: 0, z: 0, rotation: 0, width: 24, depth: 16, height: 8, model: null }]);
+  assert.equal(readBackup(JSON.parse(JSON.stringify(makeBackup(f, new Date())))).buildings.length, 2);
 });

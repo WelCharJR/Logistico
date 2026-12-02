@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { viewToLocal, viewToWorld } from "../domain/factory/pose.js";
+import { isHangar } from "../domain/factory/buildingTypes.js";
 
 // Se um voo não terminar (aba escondida, tela desmontada no meio), a troca acontece assim mesmo.
 const FLIGHT_GUARD_MS = 5000;
@@ -21,6 +22,7 @@ const reducedMotion = () => typeof window.matchMedia === "function" && window.ma
 //   hop(id, vista local): duplo clique noutro prédio visto de dentro: o novo hangar parte da câmera atual.
 //   visit(id): entrar vindo de qualquer lugar (busca): do pátio é enter; de outro hangar, sai
 //     (leave) e entra quando o pátio aparece. No mesmo hangar, não faz nada (devolve false).
+//   enter, hop e visit só valem para hangares: com outro prédio não fazem nada e devolvem false.
 //   hangarId: o HangarScreen que fica montado (visível no hangar, escondido no pátio); null = nenhum.
 // Com prefers-reduced-motion, troca direto.
 export function useHangarTransition({ store, siteViewRef }) {
@@ -47,6 +49,10 @@ export function useHangarTransition({ store, siteViewRef }) {
     staleRef.current = false;
   } else if (lastRef.current === store.activeId && lastShellRef.current !== shellKey) staleRef.current = true;
   const buildingOf = (id) => store.factory.buildings.find((b) => b.id === id);
+  const hangarOf = (id) => {
+    const b = buildingOf(id);
+    return b && isHangar(b) ? b : null;
+  };
 
   // Um voo de cada vez; finish só vale uma vez (fim do voo ou guarda de tempo).
   const begin = (kind, id, finish) => {
@@ -64,13 +70,14 @@ export function useHangarTransition({ store, siteViewRef }) {
   };
 
   const enter = (id) => {
-    const b = buildingOf(id);
-    if (phase !== "site" || !b) return;
+    const b = hangarOf(id);
+    if (phase !== "site" || !b) return false;
     refs.returnRef.current = null; // um recuo do pátio ainda em andamento não volta depois
     backViewRef.current = refs.flyRef.current?.view() ?? null;
     if (reducedMotion() || !refs.flyRef.current) {
       refs.arriveRef.current = {}; // direto na vista padrão
-      return store.openHangar(id);
+      store.openHangar(id);
+      return true;
     }
     // no fim: o hangar começa na vista do portão (convertida para o local) e aparece
     const open = (viewWorld) => {
@@ -84,6 +91,7 @@ export function useHangarTransition({ store, siteViewRef }) {
     const done = begin("entering", id, open);
     // dois quadros: o primeiro monta a tela escondida; o voo começa depois, sem tranco no meio
     requestAnimationFrame(() => requestAnimationFrame(() => (refs.flyRef.current?.enter(id, done) ? null : done(null))));
+    return true;
   };
 
   const leave = () => {
@@ -104,19 +112,20 @@ export function useHangarTransition({ store, siteViewRef }) {
 
   const hop = (id, view) => {
     const from = buildingOf(store.activeId);
-    const to = buildingOf(id);
-    if (phase !== "hangar" || !from || !to || id === store.activeId) return;
+    const to = hangarOf(id);
+    if (phase !== "hangar" || !from || !to || id === store.activeId) return false;
     refs.arriveRef.current = view ? viewToLocal(to, viewToWorld(from, view)) : {};
     store.openHangar(id);
+    return true;
   };
 
   // Saindo para entrar noutro: o pátio aparece (e a cena dele liga o voo) e então entra. A saída
   // continua voltando para a vista do pátio de antes da primeira entrada.
   const queuedRef = useRef(null);
-  // Devolve false quando não vai entrar (fase errada, mesmo hangar, prédio que não existe).
+  // Devolve false quando não vai entrar (fase errada, mesmo hangar, prédio que não existe ou não é hangar).
   const visit = (id) => {
-    if (!buildingOf(id)) return false;
-    if (phase === "site") return enter(id), true;
+    if (!hangarOf(id)) return false;
+    if (phase === "site") return enter(id);
     if (phase !== "hangar" || id === store.activeId) return false;
     queuedRef.current = { id, back: backViewRef.current };
     leave();
