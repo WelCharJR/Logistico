@@ -10,7 +10,7 @@ export default function HallSizeCard({ layout, onApply, onClose }) {
   const [size, setSize] = useState(current);
   const fits = (s) => s.width >= min.width && s.depth >= min.depth;
   const set = (key, value) => setSize((prev) => ({ ...prev, [key]: Math.max(min[key], Number(value)) }));
-  const changed = size.width !== current.width || size.depth !== current.depth;
+  const changed = size.width !== current.width || size.depth !== current.depth || size.height !== current.height;
   const area = size.width * size.depth;
 
   return (
@@ -31,7 +31,7 @@ export default function HallSizeCard({ layout, onApply, onClose }) {
             key={p.label}
             className={p.width === size.width && p.depth === size.depth ? "active" : ""}
             disabled={!fits(p)}
-            onClick={() => setSize({ width: p.width, depth: p.depth })}
+            onClick={() => setSize((prev) => ({ ...prev, width: p.width, depth: p.depth }))}
             title={fits(p) ? "" : "Pequeno demais para o que já está posicionado"}
           >
             <b>{p.label}</b>
@@ -55,6 +55,13 @@ export default function HallSizeCard({ layout, onApply, onClose }) {
           <small>{min[key] > HALL_LIMITS[key][0] ? "Mínimo " + min[key] + " m: há itens perto da borda" : "Mínimo " + HALL_LIMITS[key][0] + " m"}</small>
         </label>
       ))}
+      <label className="log-range">
+        <span>
+          Altura <b>{size.height.toLocaleString("pt-BR")} m</b>
+        </span>
+        <input type="range" min={HALL_LIMITS.height[0]} max={HALL_LIMITS.height[1]} step="0.5" value={size.height} onChange={(e) => setSize((prev) => ({ ...prev, height: Number(e.target.value) }))} aria-label="Altura do hangar" />
+        <small>De {HALL_LIMITS.height[0]} a {HALL_LIMITS.height[1]} m até o beiral</small>
+      </label>
 
       <p className="log-hall-note">
         {area.toLocaleString("pt-BR")} m² · mínimo para o layout atual: {min.width} × {min.depth} m

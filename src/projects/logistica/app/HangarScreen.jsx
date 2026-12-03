@@ -54,7 +54,8 @@ export default function HangarScreen({ store, notice, setNotice, devToggle = nul
     if (!store.resizeActive(sanitizeHall(size))) return setNotice("Não cabe aqui: precisa de 6 m livres em volta.");
     viewRef.current = { reset: true }; // a cena é recriada já enquadrando o novo tamanho
     setHallOpen(false);
-    setNotice(`Hangar redimensionado para ${size.width} × ${size.depth} m (Ctrl+Z no pátio desfaz).`);
+    const s = sanitizeHall(size);
+    setNotice(`Hangar redimensionado para ${s.width} × ${s.depth} m, ${s.height.toLocaleString("pt-BR")} m de altura (Ctrl+Z no pátio desfaz).`);
   };
   const marksRef = useRef(new Set());
   // Pedido para abrir uma caixa no 3D (resultado da busca); a cena atende no próximo quadro.

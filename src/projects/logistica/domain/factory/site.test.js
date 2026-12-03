@@ -262,3 +262,16 @@ test("restoreSiteChecked não recusa a foto por pares do mesmo grupo", () => {
   const ungrouped = makeFactory([a, { ...b, group: undefined }]);
   assert.equal(restoreSiteChecked(ungrouped, apart), null);
 });
+
+test("updateBuilding num hangar: altura presa em 6–30 m; mudar largura não mexe na altura; restoreSite volta a altura", () => {
+  const f = makeFactory([hangar("H-01")]);
+  assert.equal(f.buildings[0].height, 8.5);
+  const tall = updateBuilding(f, "H-01", { height: 20 });
+  assert.equal(tall.buildings[0].height, 20);
+  assert.equal(updateBuilding(f, "H-01", { height: 99 }).buildings[0].height, 30);
+  assert.equal(updateBuilding(f, "H-01", { height: 1 }).buildings[0].height, 6);
+  assert.equal(updateBuilding(tall, "H-01", { width: 80 }).buildings[0].height, 20);
+  assert.equal(updateBuilding(tall, "H-01", { width: 80, height: 12 }).buildings[0].height, 12);
+  assert.equal(restoreSite(f, tall).buildings[0].height, 8.5);
+  assert.equal(restoreSite(tall, f).buildings[0].height, 20);
+});

@@ -1,7 +1,7 @@
 // Regras do pátio (puras): colisão com folga, encaixe na grade, criar/mover/editar/apagar prédios.
 import { nextBuildingId } from "./ids.js";
 import { makeHangar, layoutOf } from "./factory.js";
-import { BUILDING_TYPES, OTHER_LIMITS, hangarsOf, isHangar, makeBuilding, typeOf } from "./buildingTypes.js";
+import { BUILDING_TYPES, hangarsOf, limitsOf, isHangar, makeBuilding, typeOf } from "./buildingTypes.js";
 import { surfacesOf } from "./surfaces.js";
 import { sanitizeHall, minHallFor } from "../hangar/hallSize.js";
 
@@ -111,9 +111,10 @@ const clampTo = ([lo, hi], v, fallback) => (Number.isFinite(v) ? Math.min(hi, Ma
 function updateOther(factory, b, patch) {
   const next = { ...b };
   if (patch.name !== undefined) next.name = patch.name;
-  if (patch.width !== undefined) next.width = clampTo(OTHER_LIMITS.width, patch.width, b.width);
-  if (patch.depth !== undefined) next.depth = clampTo(OTHER_LIMITS.depth, patch.depth, b.depth);
-  if (patch.height !== undefined) next.height = clampTo(OTHER_LIMITS.height, patch.height, b.height);
+  const lim = limitsOf(b.type);
+  if (patch.width !== undefined) next.width = clampTo(lim.width, patch.width, b.width);
+  if (patch.depth !== undefined) next.depth = clampTo(lim.depth, patch.depth, b.depth);
+  if (patch.height !== undefined) next.height = clampTo(lim.height, patch.height, b.height);
   // nome e altura não mudam a planta: só a largura ou a profundidade passam pela colisão
   const footprintChanged = next.width !== b.width || next.depth !== b.depth;
   if (footprintChanged && collides(next, factory.buildings)) return null;
@@ -133,10 +134,13 @@ export function updateBuilding(factory, id, patch) {
     };
   }
   if (patch.docks !== undefined) next.docks = Number.isFinite(patch.docks) ? Math.min(2, Math.max(0, Math.round(patch.docks))) : b.docks;
+  // altura: presa nos limites; não muda a planta, então não passa pela colisão
+  if (patch.height !== undefined) next.height = Number.isFinite(patch.height) ? sanitizeHall({ ...b, height: patch.height }).height : b.height;
   if (patch.width !== undefined || patch.depth !== undefined) {
     const asked = sanitizeHall({ width: patch.width ?? b.width, depth: patch.depth ?? b.depth });
     const min = minHallFor(layoutOf(b));
-    Object.assign(next, sanitizeHall({ width: Math.max(asked.width, min.width), depth: Math.max(asked.depth, min.depth) }));
+    const size = sanitizeHall({ width: Math.max(asked.width, min.width), depth: Math.max(asked.depth, min.depth) });
+    Object.assign(next, { width: size.width, depth: size.depth });
     if (collides(next, factory.buildings)) return null;
   }
   return { ...factory, buildings: factory.buildings.map((o) => (o.id === id ? next : o)) };
@@ -157,7 +161,7 @@ export function restoreSite(snapshot, current) {
     const now = find(current, s.id);
     if (!isHangar(s) || !now || !isHangar(now)) return s;
     const min = minHallFor(layoutOf(now));
-    return { ...s, content: now.content, ...sanitizeHall({ width: Math.max(s.width, min.width), depth: Math.max(s.depth, min.depth) }) };
+    return { ...s, content: now.content, ...sanitizeHall({ width: Math.max(s.width, min.width), depth: Math.max(s.depth, min.depth), height: s.height }) };
   });
   return { ...current, site: { ...current.site, surfaces: surfacesOf(snapshot) }, buildings };
 }

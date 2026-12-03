@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { C, SLAB, box, prism, sawtooth, windows, flip } from "./shellParts.js";
+import { C, SLAB, box, facadeBand, prism, sawtooth, windows, flip } from "./shellParts.js";
 import { PLANT_SHELLS } from "./plantShellTypes.js";
 import { COLORS } from "../core/theme.js";
+import { hasFacadeBand } from "../../domain/factory/buildingTypes.js";
 
 // Casca dos prédios que não são hangar (refeitório, bombeiros, auditório, serviços, escritório,
 // prédio genérico e os tipos da planta em plantShellTypes.js), no estilo da casca do hangar: peças
@@ -52,11 +53,13 @@ const TYPES = {
       p.push(g);
     });
   },
-  // Centro de serviços: galpão cinza com telhado em dente de serra e faixa amarela.
-  servicos(p, { hx, hz, top }) {
+  // Centro de serviços: galpão com telhado em dente de serra; cinza com faixa amarela, ou claro com
+  // a faixa azul quando `band`.
+  servicos(p, { hx, hz, top, band }) {
     const wall = top * 0.62;
-    box(p, "#9aa3b2", -hx, hx, SLAB, wall, -hz, hz);
-    box(p, COLORS.yellow, -hx, hx, wall - 0.9, wall - 0.4, -hz - 0.05, -hz);
+    box(p, band ? C.white : "#9aa3b2", -hx, hx, SLAB, wall, -hz, hz);
+    if (band) facadeBand(p, hx, hz, wall);
+    else box(p, COLORS.yellow, -hx, hx, wall - 0.9, wall - 0.4, -hz - 0.05, -hz);
     const teeth = Math.max(1, Math.round((2 * hz) / 8));
     const t = (2 * hz) / teeth;
     for (let i = 0; i < teeth; i++) {
@@ -75,10 +78,11 @@ const TYPES = {
     }
     box(p, C.white, -hx, hx, top - 0.4, top, -hz, hz);
   },
-  // Prédio genérico: caixa bege com platibanda e janelas.
-  predio(p, { hx, hz, top }) {
-    box(p, "#d9c7a3", -hx, hx, SLAB, top - 0.6, -hz, hz);
-    box(p, "#bfa985", -hx, hx, top - 0.6, top, -hz, hz);
+  // Prédio genérico: caixa bege com platibanda e janelas; branca com a faixa azul quando `band`.
+  predio(p, { hx, hz, top, band }) {
+    box(p, band ? C.white : "#d9c7a3", -hx, hx, SLAB, top - 0.6, -hz, hz);
+    box(p, band ? C.white : "#bfa985", -hx, hx, top - 0.6, top, -hz, hz);
+    if (band) facadeBand(p, hx, hz, top);
     windows(p, hx, hz, SLAB + 1.2, Math.max(SLAB + 2, (top - 0.6) * 0.7), 3.5);
   },
 };
@@ -91,7 +95,7 @@ export function buildOtherShell(building) {
   const hz = depth / 2 - INSET;
   const parts = [];
   box(parts, C.slab, -width / 2, width / 2, 0, SLAB, -depth / 2, depth / 2);
-  (TYPES[building.type] ?? PLANT_SHELLS[building.type] ?? TYPES.predio)(parts, { hx, hz, top: height });
+  (TYPES[building.type] ?? PLANT_SHELLS[building.type] ?? TYPES.predio)(parts, { hx, hz, top: height, band: hasFacadeBand(building) });
 
   const list = parts.filter((g) => g.attributes.position.count > 0);
   for (const g of list) if (!g.attributes.normal) g.computeVertexNormals();

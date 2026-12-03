@@ -136,3 +136,25 @@ test("group: texto até 40 fica; número, vazio e 41 caracteres somem", () => {
   const direct = sanitizeFactory({ version: 2, site: {}, buildings: [{ ...makeHangar(empty), group: "G" }, other("P-09", "H")] }).factory.buildings;
   assert.deepEqual(direct.map((x) => x.group), ["G", "H"]);
 });
+test("altura do hangar: makeHangar/layoutOf/withLayout levam hall.height; hangar salvo sem altura carrega com 8,5 m", () => {
+  const empty = { kanbans: [], areas: [], paths: [], hall: { width: 60, depth: 44, height: 20 } };
+  const h = makeHangar(empty);
+  assert.equal(h.height, 20);
+  assert.equal(layoutOf(h).hall.height, 20);
+  const f = makeFactory([h]);
+  assert.equal(withLayout(f, "H-01", layoutOf(h)).buildings[0].height, 20);
+  assert.equal(withLayout(f, "H-01", { ...layoutOf(h), hall: { width: 80, depth: 44, height: 12 } }).buildings[0].height, 12);
+  const old = clone(makeFactory([makeHangar({ ...empty, hall: { width: 60, depth: 44 } })]));
+  delete old.buildings[0].height;
+  const r = sanitizeFactory(old);
+  assert.equal(r.dropped, 0);
+  assert.equal(r.factory.buildings[0].height, 8.5);
+  assert.equal(sanitizeFactory(clone({ ...f, buildings: [{ ...h, height: 99 }] })).factory.buildings[0].height, 30);
+  assert.equal(sanitizeFactory(clone(f)).factory.buildings[0].height, 20);
+});
+test("backup leva a altura do hangar (ida e volta)", () => {
+  const f = makeFactory([makeHangar({ ...normalizeLayout(initialLayout), hall: { width: 60, depth: 44, height: 18.5 } })]);
+  const back = readBackup(clone(makeBackup(f, new Date("2026-12-03T12:00:00Z"))));
+  assert.equal(back.buildings[0].height, 18.5);
+  assert.deepEqual(back, sanitizeFactory(clone(f)).factory);
+});

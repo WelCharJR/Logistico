@@ -12,9 +12,19 @@ export const BUILDING_TYPES = {
   subestacao: { label: "Subestação", size: [30, 20, 6] },
   monumento: { label: "Monumento", size: [10, 10, 6] },
   cobertura: { label: "Cobertura", size: [40, 10, 5] },
+  torre: { label: "Torre de controle", size: [8, 8, 30], limits: { width: [6, 20], depth: [6, 20], height: [15, 50] } },
 };
 
 export const OTHER_LIMITS = { width: [8, 200], depth: [8, 200], height: [3, 40] };
+
+// Limites de medida de um tipo que não é hangar: os próprios (torre) ou OTHER_LIMITS.
+export const limitsOf = (type) => BUILDING_TYPES[typeOf(type)].limits ?? OTHER_LIMITS;
+
+// Faixa azul no alto da fachada (padrão das fotos da planta): hangares, tipos industriais e
+// qualquer prédio genérico de 2000 m² ou mais. Escritório, refeitório, auditório, bombeiros e o resto, não.
+const BANDED = new Set(["pintura", "fabrica_moveis", "servicos"]);
+export const hasFacadeBand = (b) =>
+  isHangar(b) || BANDED.has(typeOf(b?.type)) || (typeOf(b?.type) === "predio" && b.width * b.depth >= 2000);
 
 export const isHangar = (b) => typeOf(b?.type) === "hangar";
 export const hangarsOf = (factory) => factory.buildings.filter(isHangar);
@@ -33,6 +43,7 @@ const clampTo = ([lo, hi], v, fallback) => (Number.isFinite(v) ? Math.min(hi, Ma
 export function makeBuilding(type, { id, name, x = 0, z = 0, rotation = 0, width, depth, height, model = null, group } = {}) {
   const key = typeOf(type) === "hangar" ? "predio" : typeOf(type);
   const [w, d, h] = BUILDING_TYPES[key].size;
+  const lim = limitsOf(key);
   const g = groupOf(group);
   return {
     id,
@@ -41,9 +52,9 @@ export function makeBuilding(type, { id, name, x = 0, z = 0, rotation = 0, width
     x,
     z,
     rotation,
-    width: clampTo(OTHER_LIMITS.width, width, w),
-    depth: clampTo(OTHER_LIMITS.depth, depth, d),
-    height: clampTo(OTHER_LIMITS.height, height, h),
+    width: clampTo(lim.width, width, w),
+    depth: clampTo(lim.depth, depth, d),
+    height: clampTo(lim.height, height, h),
     model,
     ...(g ? { group: g } : {}),
   };

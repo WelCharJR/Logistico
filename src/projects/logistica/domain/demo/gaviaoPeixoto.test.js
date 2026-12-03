@@ -7,7 +7,7 @@ import { sanitizeFactory } from "../factory/factory.js";
 import { makeBackup, readBackup } from "../factory/backup.js";
 import { rectsOverlap } from "../hangar/placement.js";
 import { minHallFor } from "../hangar/hallSize.js";
-import { OTHER_LIMITS, hangarsOf, isHangar } from "../factory/buildingTypes.js";
+import { hangarsOf, isHangar, limitsOf } from "../factory/buildingTypes.js";
 import { HALL_LIMITS } from "../hangar/hallSize.js";
 import { overlaps, sameGroup } from "../factory/site.js";
 import { MAX_SURFACES } from "../factory/surfaces.js";
@@ -28,7 +28,8 @@ test("planta: sanitizeFactory sem perdas e nada preso nos limites", () => {
       assert.ok(b.width % 2 === 0 && b.depth % 2 === 0, b.name);
       assert.ok(inside(HALL_LIMITS.width, b.width) && inside(HALL_LIMITS.depth, b.depth), b.name);
     } else {
-      assert.ok(inside(OTHER_LIMITS.width, b.width) && inside(OTHER_LIMITS.depth, b.depth) && inside(OTHER_LIMITS.height, b.height), b.name);
+      const lim = limitsOf(b.type);
+      assert.ok(inside(lim.width, b.width) && inside(lim.depth, b.depth) && inside(lim.height, b.height), b.name);
     }
   }
   // o dado bruto já está dentro dos limites: nada muda de tamanho ao sanear
@@ -74,7 +75,7 @@ test("planta: os lugares do spec estão lá, com o tipo certo", () => {
     ["Monumento Phenom", "monumento"],
     ["Réplica Super Tucano (Esquadrilha da Fumaça)", "monumento"],
     ["Plataformas de ônibus", "cobertura"],
-    ["Prédio 4", "predio"],
+    ["Logística", "predio"], // o "Logistics" da foto rotulada (antes "Prédio 4")
     ["Prédio 5", "predio"],
     ["Prédio 8", "predio"],
     ["Prédio 19", "predio"],
@@ -185,4 +186,44 @@ test("backup da planta volta igual", () => {
   const now = new Date("2026-12-02T12:00:00Z");
   const f = gaviaoPeixotoFactory(now.getTime());
   assert.deepEqual(readBackup(JSON.parse(JSON.stringify(makeBackup(f, now)))), f);
+});
+
+test("planta: torre de controle de 30 m encostada no anexo baixo, a sudeste do pátio 16", () => {
+  const f = gaviaoPeixotoFactory();
+  const torre = byName(f, "Torre de controle");
+  const anexo = byName(f, "Torre de controle (anexo)");
+  assert.equal(torre.type, "torre");
+  assert.deepEqual([torre.width, torre.depth, torre.height], [8, 8, 30]);
+  assert.equal(torre.group, anexo.group);
+  assert.ok(overlaps(torre, anexo, 0.5));
+  assert.ok(anexo.height <= 6);
+  const patio = surfaces(f).find((s) => s.kind === "pavement" && s.x === -190 && s.z === 472);
+  assert.ok(torre.x > patio.x && torre.z > patio.z && Math.hypot(torre.x - patio.x, torre.z - patio.z) < 200);
+});
+
+test("planta: administrativos abaixo de 8,5 m (mais baixos que qualquer hangar); refeitório e recepção baixos", () => {
+  const f = gaviaoPeixotoFactory();
+  for (const b of f.buildings.filter((b) => ["escritorio", "refeitorio", "auditorio", "bombeiros"].includes(b.type))) assert.ok(b.height < 8.5, b.name);
+  for (const name of ["Refeitório", "Refeitório (ala sul)", "G-1190B Recepção"]) assert.ok(byName(f, name).height <= 6, name);
+});
+
+test("planta: alturas dos hangares pelas fotos; alas e anexos nunca mais altos que o hangar do grupo", () => {
+  const f = gaviaoPeixotoFactory();
+  for (const name of ["Montagem final KC-390", "Estrutura ST/KC-390 e montagem final ST", "G-1350 Logística"]) assert.equal(byName(f, name).height, 20, name);
+  for (const name of ["G-1160", "G-1342"]) assert.ok(byName(f, name).height < 20 && byName(f, name).height >= 8.5, name);
+  assert.ok(byName(f, "G-1342").height < byName(f, "G-1160").height);
+  for (const h of hangarsOf(f)) {
+    assert.ok(inside(HALL_LIMITS.height, h.height), h.name);
+    for (const b of f.buildings.filter((b) => !isHangar(b) && h.group && b.group === h.group)) assert.ok(b.height <= h.height, `${b.name} (${b.height}) > ${h.name} (${h.height})`);
+  }
+});
+
+test("planta: o \"Logistics\" da foto rotulada é o antigo Prédio 4, a nordeste da Estrutura ST/KC-390", () => {
+  const f = gaviaoPeixotoFactory();
+  const log = byName(f, "Logística");
+  const st = byName(f, "Estrutura ST/KC-390 e montagem final ST");
+  assert.equal(byName(f, "Prédio 4"), undefined);
+  assert.deepEqual([log.type, log.width, log.depth], ["predio", 64, 137]);
+  assert.ok(log.x > st.x && log.z < st.z);
+  assert.equal(f.buildings.filter((b) => b.name === "Logística").length, 1);
 });

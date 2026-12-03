@@ -11,7 +11,39 @@ export const C = {
   frame: "#dfe3ea",
   glass: "#7f9ccf",
   dark: "#3a4150",
+  band: COLORS.blue, // faixa da fachada: o azul da empresa (o mesmo das colunas dos kanbans)
 };
+
+// Faixa azul de 2–3 m logo abaixo do beiral (eave), em volta do corpo (−hx..hx, −hz..hz): quatro placas
+// de 6 cm encostadas por fora das paredes, sem tampa nem fundo (uma tampa do tamanho da planta logo
+// abaixo do telhado disputava a profundidade com ele de longe e fazia listras azuis). Mesma malha (cor
+// por vértice): não soma chamada de desenho.
+export function facadeBand(list, hx, hz, eave) {
+  const h = Math.min(2.5, Math.max(2, eave * 0.25), eave * 0.4);
+  const [y0, y1, t] = [eave - h, eave - 0.02, 0.06];
+  plate(list, C.band, -hx - t, hx + t, y0, y1, -hz - t, -hz);
+  plate(list, C.band, -hx - t, hx + t, y0, y1, hz, hz + t);
+  plate(list, C.band, -hx - t, -hx, y0, y1, -hz, hz);
+  plate(list, C.band, hx, hx + t, y0, y1, -hz, hz);
+}
+
+// Placa: caixa sem as faces de cima e de baixo (BoxGeometry sem índice: +x, −x, +y, −y, +z, −z, 6 vértices cada).
+function plate(list, color, x0, x1, y0, y1, z0, z1) {
+  const before = list.length;
+  box(list, color, x0, x1, y0, y1, z0, z1);
+  if (list.length === before) return;
+  const g = list[list.length - 1];
+  for (const name of Object.keys(g.attributes)) {
+    const attr = g.attributes[name];
+    const n = attr.itemSize;
+    const arr = attr.array;
+    const kept = new arr.constructor(arr.length - 12 * n);
+    kept.set(arr.subarray(0, 12 * n));
+    kept.set(arr.subarray(24 * n), 12 * n);
+    g.setAttribute(name, new THREE.BufferAttribute(kept, n));
+  }
+  g.clearGroups();
+}
 
 // Caixa de (x0..x1, y0..y1, z0..z1) com cor por vértice, sem índice e sem uv (junta com o resto).
 export function box(list, color, x0, x1, y0, y1, z0, z1) {

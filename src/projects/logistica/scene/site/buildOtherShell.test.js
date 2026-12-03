@@ -5,9 +5,10 @@ import { BUILDING_TYPES, makeBuilding } from "../../domain/factory/buildingTypes
 import { buildOtherShell } from "./buildOtherShell.js";
 import { PLANT_SHELLS } from "./plantShellTypes.js";
 import { MODEL_CATALOG, entryFor } from "../models/catalog.js";
+import { COLORS } from "../core/theme.js";
 
 const NEW_TYPES = Object.keys(BUILDING_TYPES).filter((t) => t !== "hangar");
-const PLANT_TYPES = ["pintura", "fabrica_moveis", "subestacao", "monumento", "cobertura"];
+const PLANT_TYPES = ["pintura", "fabrica_moveis", "subestacao", "monumento", "cobertura", "torre"];
 
 const meshesOf = (g) => {
   const list = [];
@@ -22,8 +23,8 @@ const averageColor = (mesh) => {
   return sum.map((s) => s / c.count);
 };
 
-test("casca de cada tipo (12): 1 malha, tamanho do prédio, cores diferentes entre tipos", () => {
-  assert.equal(NEW_TYPES.length + 1, 12);
+test("casca de cada tipo (13): 1 malha, tamanho do prédio, cores diferentes entre tipos", () => {
+  assert.equal(NEW_TYPES.length + 1, 13);
   assert.deepEqual(Object.keys(PLANT_SHELLS).sort(), [...PLANT_TYPES].sort());
   const colors = [];
   for (const type of NEW_TYPES) {
@@ -103,4 +104,83 @@ test("catálogo lista os tipos novos sem modelo", () => {
     assert.equal(entryFor({ type }), null, type);
   }
   assert.deepEqual(MODEL_CATALOG.monumento.size, BUILDING_TYPES.monumento.size);
+});
+
+// Vértices pintados com o azul da faixa (COLORS.blue).
+const bandVertices = (mesh) => {
+  const blue = new THREE.Color(COLORS.blue);
+  const c = mesh.geometry.attributes.color.array;
+  let n = 0;
+  for (let i = 0; i < c.length; i += 3) if (Math.abs(c[i] - blue.r) + Math.abs(c[i + 1] - blue.g) + Math.abs(c[i + 2] - blue.b) < 1e-4) n++;
+  return n;
+};
+
+test("faixa azul por cor de vértice nas cascas escolhidas, logo abaixo do beiral; ausente nas outras", () => {
+  const banded = [makeBuilding("pintura", { id: "P-01" }), makeBuilding("fabrica_moveis", { id: "P-02" }), makeBuilding("servicos", { id: "P-03" }), makeBuilding("predio", { id: "P-04", width: 60, depth: 40, height: 10 })];
+  for (const b of banded) {
+    const g = buildOtherShell(b);
+    const [mesh] = meshesOf(g);
+    assert.equal(bandVertices(mesh), 96, b.type); // 4 placas sem tampa nem fundo (4 faces × 2 triângulos cada)
+    const p = mesh.geometry.attributes.position.array;
+    const blue = new THREE.Color(COLORS.blue);
+    const c = mesh.geometry.attributes.color.array;
+    const ys = [];
+    for (let i = 0; i < c.length; i += 3) if (Math.abs(c[i] - blue.r) < 1e-4 && Math.abs(c[i + 2] - blue.b) < 1e-4) ys.push(p[i + 1]);
+    const h = Math.max(...ys) - Math.min(...ys);
+    assert.ok(h >= 1.9 && h <= 2.5, `${b.type} faixa de ${h} m`);
+    g.dispose();
+  }
+  for (const type of ["escritorio", "refeitorio", "auditorio", "bombeiros", "subestacao", "monumento", "cobertura", "torre", "predio"]) {
+    const g = buildOtherShell(makeBuilding(type, { id: "P-05" }));
+    assert.equal(bandVertices(meshesOf(g)[0]), 0, type);
+    g.dispose();
+  }
+});
+
+test("faixa azul em placas: nenhuma face virada para cima nem azul por cima da planta (sem disputa com o telhado)", () => {
+  const blue = new THREE.Color(COLORS.blue);
+  for (const b of [makeBuilding("predio", { id: "P-04", width: 64, depth: 137, height: 10 }), makeBuilding("pintura", { id: "P-01" }), makeBuilding("fabrica_moveis", { id: "P-02" }), makeBuilding("servicos", { id: "P-03" })]) {
+    const g = buildOtherShell(b);
+    const [mesh] = meshesOf(g);
+    const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const p = geo.attributes.position.array;
+    const c = geo.attributes.color.array;
+    const isBlue = (i) => Math.abs(c[i] - blue.r) + Math.abs(c[i + 1] - blue.g) + Math.abs(c[i + 2] - blue.b) < 1e-4;
+    const hx = b.width / 2, hz = b.depth / 2;
+    let up = 0, over = 0, n = 0;
+    const a = new THREE.Vector3(), v = new THREE.Vector3(), w = new THREE.Vector3();
+    for (let t = 0; t < p.length; t += 9) {
+      if (![t, t + 3, t + 6].every(isBlue)) continue;
+      n++;
+      a.fromArray(p, t);
+      v.fromArray(p, t + 3).sub(a);
+      w.fromArray(p, t + 6).sub(a);
+      if (v.cross(w).normalize().y > 0.5) up++;
+      for (const k of [t, t + 3, t + 6]) if (Math.abs(p[k]) < hx - 1 && Math.abs(p[k + 2]) < hz - 1) over++;
+    }
+    assert.ok(n > 0, b.type);
+    assert.equal(up, 0, `${b.type}: ${up} triângulos azuis virados para cima`);
+    assert.equal(over, 0, `${b.type}: azul por cima da planta`);
+    g.dispose();
+  }
+});
+
+test("torre: fuste fino, cabine no topo e uma malha", () => {
+  const b = makeBuilding("torre", { id: "P-06", width: 8, depth: 8, height: 30 });
+  const g = buildOtherShell(b);
+  g.updateMatrixWorld(true);
+  const [mesh] = meshesOf(g);
+  assert.ok(mesh.geometry.attributes.position.count > 100);
+  // a meia altura o fuste é estreito; perto do topo a cabine é larga
+  const widthAt = (y) => {
+    let w = 0;
+    for (const x of [0.5, 1, 1.5, 2, 2.5, 3]) {
+      const hit = new THREE.Raycaster(new THREE.Vector3(x, y, -50), new THREE.Vector3(0, 0, 1)).intersectObject(g, true).length;
+      if (hit) w = x;
+    }
+    return w;
+  };
+  assert.ok(widthAt(15) <= 1.5, `fuste ${widthAt(15)}`);
+  assert.ok(widthAt(27) >= 2.5, `cabine ${widthAt(27)}`);
+  g.dispose();
 });

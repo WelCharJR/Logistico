@@ -6,14 +6,14 @@ import { sanitizeSurfaces } from "./surfaces.js";
 
 export function makeHangar(layout, { id = "H-01", name = "Hangar 1", x = 0, z = 0, rotation = 0, group } = {}) {
   const { hall, gates, docks, ...content } = layout;
-  const { width, depth } = sanitizeHall(hall);
+  const { width, depth, height } = sanitizeHall(hall);
   const g = groupOf(group);
-  return { id, type: "hangar", name, x, z, rotation, width, depth, gates: { start: true, end: true }, docks: 2, model: null, content, ...(g ? { group: g } : {}) };
+  return { id, type: "hangar", name, x, z, rotation, width, depth, height, gates: { start: true, end: true }, docks: 2, model: null, content, ...(g ? { group: g } : {}) };
 }
 
 export const layoutOf = (building) => ({
   ...building.content,
-  hall: { width: building.width, depth: building.depth },
+  hall: { width: building.width, depth: building.depth, height: building.height },
   gates: building.gates,
   docks: building.docks,
 });
@@ -46,7 +46,7 @@ const gate = (v) => (v === undefined || v === null ? true : Boolean(v));
 const docksOf = (v) => (Number.isFinite(v) ? Math.min(2, Math.max(0, Math.round(v))) : 2);
 
 function sanitizeBuilding(b, id) {
-  const layout = normalizeLayout({ ...b.content, hall: { width: b.width, depth: b.depth } });
+  const layout = normalizeLayout({ ...b.content, hall: { width: b.width, depth: b.depth, height: b.height } });
   layout.kanbans = layout.kanbans.map((k) => ({ ...k, rotation: Number(k.rotation) || 0 }));
   const base = makeHangar(layout, {
     id,

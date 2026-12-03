@@ -38,10 +38,10 @@ export function useHangarTransition({ store, siteViewRef }) {
   const backViewRef = useRef(null); // vista do pátio antes de entrar (a saída volta para ela)
   const tokenRef = useRef(null);
   const lastRef = useRef(null);
-  // Casca do hangar guardado (tamanho, portões, docas): mudada no pátio, o palco escondido teria de
+  // Casca do hangar guardado (tamanho, altura, portões, docas): mudada no pátio, o palco escondido teria de
   // ser refeito inteiro (pesado, sem pré-aquecimento). Em vez disso o cache é descartado e a próxima
   // entrada monta de novo pelo caminho escondido, por partes.
-  const shellKey = [store.layout.hall?.width, store.layout.hall?.depth, store.layout.gates?.start, store.layout.gates?.end, store.layout.docks].join("x");
+  const shellKey = [store.layout.hall?.width, store.layout.hall?.depth, store.layout.hall?.height, store.layout.gates?.start, store.layout.gates?.end, store.layout.docks].join("x");
   const lastShellRef = useRef(null);
   const staleRef = useRef(false);
   if (store.mode === "hangar") {

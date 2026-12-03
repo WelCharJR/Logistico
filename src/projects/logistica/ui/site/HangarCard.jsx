@@ -10,7 +10,7 @@ const GATES = [
 
 // Card do hangar selecionado no pátio: nome, tamanho (mínimo = o que o conteúdo precisa),
 // portões nas pontas, docas no fundo, entrar e apagar (segurar 2 s; some quando só resta um).
-// onUpdate(patch) recebe { name } | { width } | { depth } | { gates } | { docks }.
+// onUpdate(patch) recebe { name } | { width } | { depth } | { height } | { gates } | { docks }.
 export default function HangarCard({ building: b, canRemove, onUpdate, onEnter, onRemove, onClose }) {
   const min = minHallFor(layoutOf(b));
   const kanbans = b.content.kanbans.length;
@@ -41,6 +41,13 @@ export default function HangarCard({ building: b, canRemove, onUpdate, onEnter, 
           <small>{min[key] > HALL_LIMITS[key][0] ? "Mínimo " + min[key] + " m: há itens perto da borda" : "Mínimo " + HALL_LIMITS[key][0] + " m"}</small>
         </label>
       ))}
+      <label className="log-range">
+        <span>
+          Altura <b>{b.height.toLocaleString("pt-BR")} m</b>
+        </span>
+        <input type="range" min={HALL_LIMITS.height[0]} max={HALL_LIMITS.height[1]} step="0.5" value={b.height} onChange={(e) => onUpdate({ height: Number(e.target.value) })} aria-label="Altura do hangar" />
+        <small>De {HALL_LIMITS.height[0]} a {HALL_LIMITS.height[1]} m até o beiral</small>
+      </label>
 
       <div className="log-yard-field">
         <span className="log-eyebrow">

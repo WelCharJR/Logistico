@@ -1,6 +1,6 @@
 import { RotateCw, Trash2, X } from "lucide-react";
 import HoldButton from "../common/HoldButton.jsx";
-import { BUILDING_TYPES, OTHER_LIMITS, typeOf } from "../../domain/factory/buildingTypes.js";
+import { BUILDING_TYPES, limitsOf, typeOf } from "../../domain/factory/buildingTypes.js";
 
 const SIZES = [
   ["width", "Largura"],
@@ -9,11 +9,12 @@ const SIZES = [
 ];
 
 // Card de um prédio que não é hangar (refeitório, bombeiros…): não tem conteúdo, então não há
-// "Entrar". Nome, tamanho (barras presas em OTHER_LIMITS, passo de 1 m), girar 90° e apagar
+// "Entrar". Nome, tamanho (barras presas nos limites do tipo, passo de 1 m), girar 90° e apagar
 // (segurar 2 s; sempre disponível, a fábrica só precisa manter um hangar).
 // onUpdate(patch) recebe { name } | { width } | { depth } | { height }; onRotate(graus).
 export default function BuildingCard({ building: b, onUpdate, onRotate, onRemove, onClose }) {
   const label = BUILDING_TYPES[typeOf(b.type)].label;
+  const lim = limitsOf(b.type);
   return (
     <aside className="log-card log-yard-card" aria-label={label + " " + b.id}>
       <header>
@@ -33,9 +34,9 @@ export default function BuildingCard({ building: b, onUpdate, onRotate, onRemove
           <span>
             {name} <b>{b[key]} m</b>
           </span>
-          <input type="range" min={OTHER_LIMITS[key][0]} max={OTHER_LIMITS[key][1]} step="1" value={b[key]} onChange={(e) => onUpdate({ [key]: Number(e.target.value) })} />
+          <input type="range" min={lim[key][0]} max={lim[key][1]} step="1" value={b[key]} onChange={(e) => onUpdate({ [key]: Number(e.target.value) })} />
           <small>
-            De {OTHER_LIMITS[key][0]} a {OTHER_LIMITS[key][1]} m
+            De {lim[key][0]} a {lim[key][1]} m
           </small>
         </label>
       ))}

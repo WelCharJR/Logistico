@@ -19,7 +19,7 @@ import { flyIn, flyOut } from "./flyIn.js";
 // closed }) ou null (ferramenta desligada); o trecho até o mouse é desenhado pela cena, sem React.
 // setters: os do sitePointer (setSelectedBuilding, onMove, onRotate, onEnter, onRoadPoint,
 // onRoadFinish, onMoveSurface, onRotateSurface).
-export function useSiteScene({ canvas, factory, selectedId = null, roadDraft = null, refs = {}, setters = {} }) {
+export function useSiteScene({ canvas, factory, selectedId = null, roadDraft = null, showAlerts = false, refs = {}, setters = {} }) {
   const factoryRef = useRef(factory);
   factoryRef.current = factory;
   const selectedRef = useRef(selectedId);
@@ -42,6 +42,12 @@ export function useSiteScene({ canvas, factory, selectedId = null, roadDraft = n
     apiRef.current?.drawDraft();
   }, [roadDraft]);
 
+  const showAlertsRef = useRef(showAlerts);
+  showAlertsRef.current = showAlerts;
+  useEffect(() => {
+    apiRef.current?.layer.setShowAlerts(showAlerts);
+  }, [showAlerts]);
+
   // antes de pintar (com o primeiro quadro já desenhado): na volta do hangar, o pátio entra no
   // lugar da outra tela sem um quadro vazio no meio
   useLayoutEffect(() => {
@@ -57,7 +63,7 @@ export function useSiteScene({ canvas, factory, selectedId = null, roadDraft = n
       controls.target.set(saved.x, 0, saved.z);
       controls.targetGoal.copy(controls.target);
     }
-    const layer = createSiteLayer(scene, factoryRef.current);
+    const layer = createSiteLayer(scene, factoryRef.current, { showAlerts: showAlertsRef.current });
     layer.setSelected(selectedRef.current);
 
     let known = new Set(factoryRef.current.buildings.map((b) => b.id));

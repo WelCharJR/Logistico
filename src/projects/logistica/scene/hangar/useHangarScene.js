@@ -91,8 +91,8 @@ export function useHangarScene({
     if (factory) siteRef.current?.site?.sync(factory);
   }, [factory]);
 
-  // portões e docas também mudam a casca do galpão: recriam a cena
-  const hallKey = [layout.hall?.width, layout.hall?.depth, layout.gates?.start, layout.gates?.end, layout.docks].join("x");
+  // altura, portões e docas também mudam a casca do galpão: recriam a cena
+  const hallKey = [layout.hall?.width, layout.hall?.depth, layout.hall?.height, layout.gates?.start, layout.gates?.end, layout.docks].join("x");
   useEffect(() => {
     // Montada escondida (voo de entrada): o palco é criado no quadro seguinte ao clique, separado
     // do commit do React; o resto vem por partes no laço escondido.

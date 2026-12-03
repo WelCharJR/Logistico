@@ -1,7 +1,8 @@
-import { C, SLAB, box, prism } from "./shellParts.js";
+import { C, SLAB, box, facadeBand, prism } from "./shellParts.js";
 
 // Cascas dos tipos de prédio da planta (pintura, fábrica de móveis, subestação, monumento,
-// cobertura), com a mesma assinatura dos tipos de buildOtherShell.js: (parts, { hx, hz, top }).
+// cobertura, torre), com a mesma assinatura dos tipos de buildOtherShell.js: (parts, { hx, hz, top, band }).
+// `band` (hasFacadeBand): paredes claras e faixa azul logo abaixo do beiral.
 // O corpo vai de −hx a hx e de −hz a hz (a laje sai 1 m em volta) e a fachada fica em −z.
 
 // Arco de −hx a hx, subindo de y0 nas pontas a y1 no meio (perfil de telhado em abóbada).
@@ -20,11 +21,12 @@ const spaced = (a, step) => {
 export const PLANT_SHELLS = {
   // Pintura: galpão alto claro, telhado de duas águas verde-petróleo e chaminés de exaustão das
   // cabines, com portões altos na frente.
-  pintura(p, { hx, hz, top }) {
+  pintura(p, { hx, hz, top, band }) {
     const wall = top * 0.62;
     const ridge = top * 0.82;
-    box(p, "#e3e8ee", -hx, hx, SLAB, wall, -hz, hz);
-    box(p, "#2f8f8a", -hx, hx, wall - 1.2, wall - 0.5, -hz - 0.05, hz + 0.05);
+    box(p, band ? C.white : "#e3e8ee", -hx, hx, SLAB, wall, -hz, hz);
+    if (band) facadeBand(p, hx, hz, wall);
+    else box(p, "#2f8f8a", -hx, hx, wall - 1.2, wall - 0.5, -hz - 0.05, hz + 0.05);
     prism(p, "#2f8f8a", [[-hx, wall], [hx, wall], [0, ridge]], -hz, hz);
     const doors = Math.max(1, Math.min(3, Math.floor((2 * hx) / 16)));
     const span = (2 * hx) / doors;
@@ -39,11 +41,12 @@ export const PLANT_SHELLS = {
   },
 
   // Fábrica de móveis: galpão baixo cor de madeira, rodapé escuro, telhado em abóbada e docas na frente.
-  fabrica_moveis(p, { hx, hz, top }) {
+  fabrica_moveis(p, { hx, hz, top, band }) {
     const wall = top * 0.6;
-    box(p, "#c9a27a", -hx, hx, SLAB, wall, -hz, hz);
+    box(p, band ? "#f1e6d6" : "#c9a27a", -hx, hx, SLAB, wall, -hz, hz);
+    if (band) facadeBand(p, hx, hz, wall);
     box(p, "#7a5236", -hx - 0.05, hx + 0.05, SLAB, Math.min(1.2, wall * 0.3), -hz - 0.05, hz + 0.05);
-    prism(p, "#6d7f8c", arch(hx, wall, top), -hz, hz);
+    prism(p, band ? "#d5dbe3" : "#6d7f8c", arch(hx, wall, top), -hz, hz);
     const docks = Math.max(1, Math.min(4, Math.floor((2 * hx) / 12)));
     const span = (2 * hx) / docks;
     for (let i = 0; i < docks; i++) {
@@ -99,6 +102,19 @@ export const PLANT_SHELLS = {
     const w = Math.min(0.5, hz * 0.15);
     prism(p, "#c9ccd1", [[-hx * 0.45, b2], [0, b2], [hx * 0.55, top], [hx * 0.3, top]], -w, w);
     box(p, "#b08d57", -hx * 0.3, hx * 0.3, b1 + (b2 - b1) * 0.25, b1 + (b2 - b1) * 0.75, -hz * 0.6 - 0.06, -hz * 0.6); // placa
+  },
+
+  // Torre de controle: base de concreto, fuste fino escuro, piso técnico branco, cabine de vidro
+  // um pouco mais larga, laje de cobertura com beiral e mastro de antena até o topo.
+  torre(p, { hx, hz, top }) {
+    const cab = top - 4.6; // pé da cabine de vidro
+    const r = Math.min(hx, hz);
+    box(p, "#c9ced6", -r * 0.8, r * 0.8, SLAB, Math.min(3, cab - 4), -r * 0.8, r * 0.8);
+    box(p, "#5d636b", -r * 0.42, r * 0.42, SLAB, cab - 1.6, -r * 0.42, r * 0.42);
+    box(p, C.white, -r * 0.8, r * 0.8, cab - 1.6, cab, -r * 0.8, r * 0.8);
+    box(p, "#2e3d52", -r * 0.85, r * 0.85, cab, top - 1.6, -r * 0.85, r * 0.85);
+    box(p, C.white, -r, r, top - 1.6, top - 1, -r, r);
+    box(p, "#9aa0a6", -0.08, 0.08, top - 1, top, -0.08, 0.08);
   },
 
   // Cobertura: só o telhado (laje de 0,4 m) sobre pilares de 0,4 m nas duas bordas longas, nas

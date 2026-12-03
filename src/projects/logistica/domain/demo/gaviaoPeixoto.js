@@ -22,11 +22,11 @@ const surfaceCenter = (s) =>
   s.kind === "road" ? { x: s.points.reduce((t, p) => t + p[0], 0) / s.points.length, z: s.points.reduce((t, p) => t + p[1], 0) / s.points.length } : { x: s.x, z: s.z };
 
 // Conteúdo do hangar: kanbans de exemplo junto do fundo (quando a linha tem `examples`), sem áreas nem caminhos.
-const hallContent = ({ width, depth, examples }, now) => ({
+const hallContent = ({ width, depth, height, examples }, now) => ({
   kanbans: examples ? exampleKanbans({ width, depth }, examples, now) : [],
   areas: [],
   paths: [],
-  hall: { width, depth },
+  hall: { width, depth, height },
 });
 
 const hangar = (now) => (row) => makeHangar(hallContent(row, now), { id: row.id, name: row.name, x: row.x, z: row.z, rotation: 0, group: row.group });

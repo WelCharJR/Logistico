@@ -11,6 +11,8 @@ import { defaultModels } from "../models/loadModel.js";
 // e fantasma de arrasto.
 // Entra em qualquer THREE.Scene (nesta entrega no palco do pátio; na próxima, no mundo do hangar).
 // models: catálogo e carregador dos modelos 3D das cascas (os testes injetam um falso).
+// showAlerts: número de alertas nos selos dos hangares (o pátio liga pelo botão "Mostrar alertas";
+// o pátio em volta do hangar fica como antes, com alertas).
 const GRASS = { top: "#8dbb6c", side: "#7a6a52", thickness: 1.4, corner: 10 };
 
 const boundsKey = (r) => [r.minX, r.maxX, r.minZ, r.maxZ].join("|");
@@ -38,7 +40,10 @@ function grassGeometry({ minX, maxX, minZ, maxZ }) {
   return g;
 }
 
-export function createSiteLayer(scene, factory, { models = defaultModels } = {}) {
+const NO_ALERTS = {};
+
+export function createSiteLayer(scene, factory, { models = defaultModels, showAlerts = true } = {}) {
+  let alertsOn = showAlerts;
   const root = new THREE.Group();
   root.name = "site";
   scene.add(root);
@@ -115,7 +120,7 @@ export function createSiteLayer(scene, factory, { models = defaultModels } = {})
         seen.add(b.id);
         buildings.set(b.id, b);
         const group = shells.ensure(b);
-        labels.set(b, alertsOf(b));
+        labels.set(b, alertsOn ? alertsOf(b) : NO_ALERTS);
         labels.setHidden(b.id, shells.isHidden(b.id));
         if (b.id === draggingId) {
           labels.move(b.id, group.position.x, group.position.z);
@@ -137,6 +142,11 @@ export function createSiteLayer(scene, factory, { models = defaultModels } = {})
       }
       labels.setSelected(selectedId);
       refreshSelection();
+    },
+    // Liga ou desliga o número de alertas em todos os selos (só redesenha os que mudam).
+    setShowAlerts(on) {
+      alertsOn = !!on;
+      for (const b of buildings.values()) labels.set(b, alertsOn ? alertsOf(b) : NO_ALERTS);
     },
     // Telhado de um prédio: 1 opaco, entre 0 e 1 translúcido, 0 invisível. Reaplicado se a casca for refeita.
     setRoofOpacity: (id, a) => shells.setRoofOpacity(id, a),

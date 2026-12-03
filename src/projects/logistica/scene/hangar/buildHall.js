@@ -7,7 +7,7 @@ import { HALL_DEFAULT, hallBounds, wallCutaway } from "../../domain/hangar/hallS
 // duas docas de caminhão no fundo e porta de pessoal na frente. Como numa maquete, a parede entre a câmera e o interior some (fica só o
 // rodapé), então nenhuma parede esconde o hangar.
 // O piso e as marcações ficam sempre visíveis; paredes, portas e pilares vão para structureLayer.
-const WALL_HEIGHT = 8.5;
+// Altura das paredes: a do hangar (bounds.height; 8,5 m sem o campo); o portão cresce junto (hallBounds).
 const THICK = 0.4;
 
 // shell: só a estrutura (paredes, portões, docas), sem terreno, piso, marcações nem corte de parede.
@@ -16,7 +16,7 @@ export function buildHall(scene, structureLayer, bounds = hallBounds(HALL_DEFAUL
   const { minX, maxX, minZ, maxZ, width, depth, docks: DOCKS, hangarDoor } = bounds;
   const gates = bounds.gates ?? { start: true, end: true };
   const doorHalf = hangarDoor.width / 2;
-  const wallHeight = WALL_HEIGHT;
+  const wallHeight = bounds.height ?? HALL_DEFAULT.height;
 
   // ---- terreno, laje e marcações (sempre visíveis) ----
   if (!shell) buildFloor();

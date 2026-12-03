@@ -1,6 +1,7 @@
 // Tamanho do galpão: valores padrão, limites, predefinições e geometria derivada (bordas e docas).
-export const HALL_DEFAULT = { width: 60, depth: 44 };
-export const HALL_LIMITS = { width: [40, 300], depth: [30, 200] };
+// Altura das paredes (beiral) em passos de 0,5 m; sem altura (fábricas antigas) fica 8,5 m.
+export const HALL_DEFAULT = { width: 60, depth: 44, height: 8.5 };
+export const HALL_LIMITS = { width: [40, 300], depth: [30, 200], height: [6, 30] };
 export const HALL_PRESETS = [
   { label: "Compacto", width: 60, depth: 44 },
   { label: "Médio", width: 80, depth: 56 },
@@ -11,13 +12,19 @@ export const HALL_PRESETS = [
 const even = (n) => Math.ceil(n / 2) * 2;
 const clamp = (n, [lo, hi]) => Math.min(hi, Math.max(lo, n));
 
+const halfStep = (n) => Math.round(n * 2) / 2;
+
 export function sanitizeHall(hall) {
-  const pick = (value, key) => {
+  const pick = (value, key, round) => {
     const n = Number(value);
-    return Number.isFinite(n) ? clamp(even(n), HALL_LIMITS[key]) : HALL_DEFAULT[key];
+    return Number.isFinite(n) ? clamp(round(n), HALL_LIMITS[key]) : HALL_DEFAULT[key];
   };
-  return { width: pick(hall?.width, "width"), depth: pick(hall?.depth, "depth") };
+  return { width: pick(hall?.width, "width", even), depth: pick(hall?.depth, "depth", even), height: pick(hall?.height, "height", halfStep) };
 }
+
+// Altura do portão de hangar: 2,3 m abaixo do beiral (6,2 m no hangar de 8,5 m), no máximo 14 m.
+export const HANGAR_DOOR_MAX = 14;
+export const hangarDoorHeight = (height) => Math.round(Math.min(HANGAR_DOOR_MAX, height - 2.3) * 100) / 100;
 
 // Portões de hangar (folhas deslizantes) nas pontas do galpão (paredes esquerda e direita):
 // ~66% da profundidade, deixando pelo menos 6 m de parede de cada lado.
@@ -28,20 +35,21 @@ export function hangarDoorWidth(depth) {
 // Bordas centradas na origem, portões nas pontas (gates.start = esquerda/minX, gates.end = direita/maxX)
 // e até duas docas de caminhão na parede do fundo (a 8 m dos cantos; com uma só, ela fica à direita).
 export function hallBounds(hall, { gates, docks = 2 } = {}) {
-  const { width, depth } = sanitizeHall(hall);
+  const { width, depth, height } = sanitizeHall(hall);
   const half = width / 2;
   const count = Number.isFinite(docks) ? Math.min(2, Math.max(0, Math.round(docks))) : 2;
   const all = [-(half - 8), half - 8];
   return {
     width,
     depth,
+    height,
     minX: -half,
     maxX: half,
     minZ: -depth / 2,
     maxZ: depth / 2,
     gates: { start: gates?.start ?? true, end: gates?.end ?? true },
     docks: all.slice(2 - count),
-    hangarDoor: { width: hangarDoorWidth(depth), height: 6.2 },
+    hangarDoor: { width: hangarDoorWidth(depth), height: hangarDoorHeight(height) },
   };
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Home, Redo2, Undo2, Warehouse } from "lucide-react";
+import { ChevronRight, Home, Redo2, TriangleAlert, Undo2, Warehouse } from "lucide-react";
 import { useSiteScene } from "../scene/site/useSiteScene.js";
 import TopBar from "../ui/shell/TopBar.jsx";
 import HangarCard from "../ui/site/HangarCard.jsx";
@@ -12,6 +12,7 @@ import { useSiteActions } from "./useSiteActions.js";
 import { useRoadTool } from "./useRoadTool.js";
 import { useMaterialSearch } from "./useMaterialSearch.js";
 import { downloadBackup } from "./backupFile.js";
+import { useStoredToggle } from "./useScreenPrefs.js";
 
 // campos de texto ficam com o desfazer deles; barras (range) e caixas de marcar não
 const typing = (el) =>
@@ -44,12 +45,15 @@ export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack
     if (selected && !building && !surface) setSelected(null);
   }, [selected, building, surface]);
   const search = useMaterialSearch({ factory, onOtherHangar: (pick) => !flying && onGoToBox?.(pick) });
+  // Número de alertas nos selos de todos os hangares: desligado por padrão, guardado no navegador.
+  const [showAlerts, toggleAlerts] = useStoredToggle("logistico:site-alerts", false);
 
   useSiteScene({
     canvas,
     factory,
     selectedId: (building || surface)?.id ?? null,
     roadDraft: road.draft,
+    showAlerts,
     refs: { viewRef, frameRef, flyRef, returnRef },
     setters: {
       setSelectedBuilding: setSelected,
@@ -146,6 +150,10 @@ export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack
           <button onClick={() => frameRef.current()} aria-label="Enquadrar o pátio" title="Enquadrar o pátio">
             <Home size={18} />
             <span>Enquadrar o pátio</span>
+          </button>
+          <button className={showAlerts ? "active soft" : ""} onClick={toggleAlerts} aria-pressed={showAlerts} aria-label="Mostrar alertas" title="Mostrar alertas de estoque de todos os hangares">
+            <TriangleAlert size={18} />
+            <span>{showAlerts ? "Esconder alertas" : "Mostrar alertas"}</span>
           </button>
         </nav>
         {help && <div className="log-key-help">{help}</div>}

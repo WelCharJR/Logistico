@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2, Bus, ChevronDown, LandPlot, Mountain, Plane, PlaneTakeoff, Plus, Route, SquareParking, Warehouse } from "lucide-react";
+import { Building2, Bus, ChevronDown, LandPlot, Mountain, Plane, PlaneTakeoff, Plus, Route, SquareParking, TowerControl, Warehouse } from "lucide-react";
 import { useDismiss } from "../common/useDismiss.js";
 import { BUILDING_TYPES } from "../../domain/factory/buildingTypes.js";
 import { SURFACE_KINDS } from "../../domain/factory/surfaces.js";
@@ -45,7 +45,7 @@ function AddMenu({ label, title, primary, items }) {
 export default function SiteAddMenus({ onAddBuilding, onAddSurface, onStartRoad }) {
   const buildings = Object.entries(BUILDING_TYPES).map(([key, { label }]) => ({
     key,
-    icon: key === "hangar" ? Warehouse : Building2,
+    icon: key === "hangar" ? Warehouse : key === "torre" ? TowerControl : Building2,
     text: label,
     run: () => onAddBuilding(key),
   }));

@@ -40,8 +40,8 @@ test("sanitizeHall e minHallFor", () => {
   // sanitizeHall aceita só números dentro dos limites e arredonda para par
   {
     assert.deepEqual(sanitizeHall(undefined), HALL_DEFAULT);
-    assert.deepEqual(sanitizeHall({ width: "abc", depth: 9999 }), { width: HALL_DEFAULT.width, depth: 200 });
-    assert.deepEqual(sanitizeHall({ width: 81, depth: 10 }), { width: 82, depth: 30 });
+    assert.deepEqual(sanitizeHall({ width: "abc", depth: 9999 }), { width: HALL_DEFAULT.width, depth: 200, height: 8.5 });
+    assert.deepEqual(sanitizeHall({ width: 81, depth: 10 }), { width: 82, depth: 30, height: 8.5 });
   }
   // minHallFor cobre kanbans, áreas e caminhos
   {
@@ -68,6 +68,22 @@ test("docas e portões configuráveis: 0, 1 ou 2 docas; 1 doca fica à direita",
 });
 
 test("HALL_LIMITS 300×200: sanitizeHall prende em 300 e 200", () => {
-  assert.deepEqual(HALL_LIMITS, { width: [40, 300], depth: [30, 200] });
-  assert.deepEqual(sanitizeHall({ width: 9999, depth: 9999 }), { width: 300, depth: 200 });
+  assert.deepEqual(HALL_LIMITS, { width: [40, 300], depth: [30, 200], height: [6, 30] });
+  assert.deepEqual(sanitizeHall({ width: 9999, depth: 9999 }), { width: 300, depth: 200, height: 8.5 });
+});
+
+test("altura do hangar: padrão 8,5 m, limite 6–30 m em passos de 0,5; portão cresce junto até 14 m", () => {
+  assert.equal(HALL_DEFAULT.height, 8.5);
+  assert.deepEqual(HALL_LIMITS.height, [6, 30]);
+  assert.equal(sanitizeHall({ width: 60, depth: 44 }).height, 8.5);
+  assert.equal(sanitizeHall({ width: 60, depth: 44, height: "x" }).height, 8.5);
+  assert.equal(sanitizeHall({ width: 60, depth: 44, height: 2 }).height, 6);
+  assert.equal(sanitizeHall({ width: 60, depth: 44, height: 99 }).height, 30);
+  assert.equal(sanitizeHall({ width: 60, depth: 44, height: 12.3 }).height, 12.5);
+  // portão: 6,2 m no hangar de 8,5 m (como antes), mais alto no hangar alto, sem passar de 14 m
+  assert.equal(hallBounds({ width: 60, depth: 44 }).hangarDoor.height, 6.2);
+  assert.equal(hallBounds({ width: 60, depth: 44 }).height, 8.5);
+  assert.equal(hallBounds({ width: 60, depth: 44, height: 20 }).hangarDoor.height, 14);
+  assert.equal(hallBounds({ width: 60, depth: 44, height: 12 }).hangarDoor.height, 9.7);
+  for (const h of [6, 8.5, 12, 20, 30]) assert.ok(hallBounds({ width: 60, depth: 44, height: h }).hangarDoor.height <= h - 2, "altura " + h);
 });

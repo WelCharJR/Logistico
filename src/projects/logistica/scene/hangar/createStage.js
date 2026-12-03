@@ -16,9 +16,12 @@ export const hallScale = (hall) => {
   const { width, depth } = hallBounds(hall);
   return Math.max(1, width / HALL_DEFAULT.width, depth / HALL_DEFAULT.depth);
 };
+// Vista de abertura: afasta com o tamanho e um pouco mais com a altura (paredes do fundo mais
+// altas que 8,5 m entram inteiras no quadro): +2 % do raio por metro acima de 8,5 m.
 export const overviewFor = (hall) => {
   const k = hallScale(hall);
-  return { ...DEFAULT_VIEW, z: DEFAULT_VIEW.z * k, radius: DEFAULT_VIEW.radius * k };
+  const tall = 1 + Math.max(0, hallBounds(hall).height - HALL_DEFAULT.height) * 0.02;
+  return { ...DEFAULT_VIEW, z: DEFAULT_VIEW.z * k, radius: DEFAULT_VIEW.radius * k * tall };
 };
 
 // Palco da cena: renderizador, cena, câmera, luzes, grade, camadas, galpão, enfeites, dia e noite

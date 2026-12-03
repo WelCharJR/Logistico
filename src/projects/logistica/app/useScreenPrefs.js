@@ -22,3 +22,21 @@ export function useScreenPrefs() {
   };
   return { dayMode, setDayMode, dayModeRef, helpOpen, setHelpOpen, closeHelp, listOpen, setListOpen, showStructure, setShowStructure, showGrid, setShowGrid, layerRefs, toggleLayer };
 }
+
+// Liga/desliga guardado no navegador (preferência da tela). Sem armazenamento: só vale nesta visita.
+export function useStoredToggle(key, initial = false) {
+  const [on, setOn] = useState(() => {
+    try {
+      const v = localStorage.getItem(key);
+      return v === null ? initial : v === "1";
+    } catch {
+      return initial;
+    }
+  });
+  const toggle = () =>
+    setOn((prev) => {
+      try { localStorage.setItem(key, prev ? "0" : "1"); } catch { /* navegador sem armazenamento */ }
+      return !prev;
+    });
+  return [on, toggle];
+}

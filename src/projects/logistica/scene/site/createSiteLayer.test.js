@@ -321,3 +321,25 @@ test("sem modelo no catálogo, a casca não muda (url null em tudo)", () => {
   for (const id of ["H-01", "H-02", "P-01", "P-02"]) assert.equal(modelOf(layer.shellOf(id)), null);
   layer.dispose();
 });
+
+test("alertas nos selos: showAlerts false esconde o número; setShowAlerts liga e desliga em todos os hangares", () => {
+  const today = new Date().toISOString();
+  const slots = [{ code: "A", qty: 0, checkedAt: today }];
+  const base = twoHangars();
+  const f = { ...base, buildings: base.buildings.map((b) => ({ ...b, content: { ...b.content, kanbans: [{ id: "K-01", name: "", x: 0, z: 0, rotation: 0, slots }] } })) };
+  const scene = new THREE.Scene();
+  const layer = createSiteLayer(scene, f, { showAlerts: false });
+  const texts = () => ["H-01", "H-02"].map((id) => layer.labels.spriteOf(id).userData.text);
+  assert.deepEqual(texts(), ["H-01 · Hangar 1", "H-02 · Hangar 2"]);
+  layer.setShowAlerts(true);
+  assert.ok(texts().every((t) => t.endsWith("· 1 alerta")), texts().join(" / "));
+  layer.sync(f);
+  assert.ok(texts().every((t) => t.endsWith("· 1 alerta")));
+  layer.setShowAlerts(false);
+  assert.deepEqual(texts(), ["H-01 · Hangar 1", "H-02 · Hangar 2"]);
+  layer.dispose();
+  // sem a opção (pátio em volta do hangar): como antes, com alertas
+  const inside = createSiteLayer(new THREE.Scene(), f);
+  assert.ok(inside.labels.spriteOf("H-01").userData.text.endsWith("· 1 alerta"));
+  inside.dispose();
+});
