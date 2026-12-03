@@ -124,3 +124,15 @@ test("site.ground null cai em grass; model vazio vira null; 40 caracteres passa"
   f.buildings[0].model = "x".repeat(40);
   assert.equal(sanitizeFactory(f).factory.buildings[0].model, "x".repeat(40));
 });
+
+test("group: texto até 40 fica; número, vazio e 41 caracteres somem", () => {
+  const empty = { kanbans: [], areas: [], paths: [], hall: { width: 60, depth: 44 } };
+  const other = (id, group) => ({ id, type: "predio", name: id, x: 0, z: 0, rotation: 0, width: 24, depth: 16, height: 8, model: null, group });
+  const raw = makeFactory([makeHangar(empty, { id: "H-01", group: "Ala" }), makeHangar(empty, { id: "H-02", group: 7 }), other("P-01", "x".repeat(40)), other("P-02", "x".repeat(41)), other("P-03", ""), other("P-04")]);
+  const { buildings: b } = sanitizeFactory(JSON.parse(JSON.stringify(raw))).factory;
+  assert.equal(b[0].group, "Ala");
+  assert.equal(b[2].group, "x".repeat(40));
+  for (const i of [1, 3, 4, 5]) assert.ok(!("group" in b[i]), b[i].id);
+  const direct = sanitizeFactory({ version: 2, site: {}, buildings: [{ ...makeHangar(empty), group: "G" }, other("P-09", "H")] }).factory.buildings;
+  assert.deepEqual(direct.map((x) => x.group), ["G", "H"]);
+});

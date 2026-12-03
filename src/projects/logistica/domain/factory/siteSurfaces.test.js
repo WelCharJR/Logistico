@@ -84,3 +84,14 @@ test("moveSurface recusa NaN e devolve o retângulo à grade de 1 m", () => {
   assert.equal(moveSurface(r, "S-01", { dx: NaN, dz: 1 }), null);
   assert.deepEqual(moveSurface(r, "S-01", { dx: 0.6, dz: 0 }).site.surfaces[0].points, [[1, 0], [11, 0]]);
 });
+
+test("surfaceAt: ponto de ônibus vence pavimento; rua vence pista de terra", () => {
+  let f = base();
+  f = addSurface(f, "pavement", { x: 0, z: 0 }).factory;
+  f = addSurface(f, "bus_stop", { x: 0, z: 0 }).factory;
+  assert.equal(surfaceAt(f, { x: 0, z: 0 }), "S-02");
+  f = addSurface(f, "dirt_runway", { x: 500, z: 0 }).factory;
+  assert.equal(surfaceAt(f, { x: 500, z: 0 }), "S-03");
+  f = addRoad(f, { points: [[400, 0], [600, 0]], closed: false, width: 8 }).factory;
+  assert.equal(surfaceAt(f, { x: 500, z: 0 }), "S-04");
+});

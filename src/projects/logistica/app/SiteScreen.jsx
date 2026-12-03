@@ -11,6 +11,7 @@ import { surfacesOf } from "../domain/factory/surfaces.js";
 import { useSiteActions } from "./useSiteActions.js";
 import { useRoadTool } from "./useRoadTool.js";
 import { useMaterialSearch } from "./useMaterialSearch.js";
+import { downloadBackup } from "./backupFile.js";
 
 // campos de texto ficam com o desfazer deles; barras (range) e caixas de marcar não
 const typing = (el) =>
@@ -26,7 +27,8 @@ const typing = (el) =>
 // onEnter(id): entrar com o voo (useHangarTransition); flyRef/returnRef ligam o voo à cena;
 // flying: voo em andamento (a cena não recebe o mouse).
 // onGoToBox({ buildingId, kanbanId, slotId }): resultado da busca (na fábrica inteira) escolhido.
-export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack = false, devToggle = null, flying = false, onEnter, onGoToBox, flyRef, returnRef }) {
+// onRestoreDefault(): troca a fábrica pela planta padrão (menu "Fábrica"); a câmera enquadra quando ela chega.
+export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack = false, devToggle = null, flying = false, onEnter, onGoToBox, onRestoreDefault, flyRef, returnRef }) {
   const canvas = useRef(null);
   const frameRef = useRef(() => {});
   const { factory, activeId, applySite, stepHistory, canUndo, canRedo } = store;
@@ -76,6 +78,25 @@ export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Menu "Fábrica": restaurar a planta (o enquadramento espera a fábrica nova chegar à cena) e exportar.
+  const restoringRef = useRef(false);
+  const restoreDefault = () => {
+    road.cancel();
+    setSelected(null);
+    restoringRef.current = true;
+    onRestoreDefault?.();
+    setNotice("Planta padrão restaurada.");
+  };
+  useEffect(() => {
+    if (!restoringRef.current) return;
+    restoringRef.current = false;
+    frameRef.current();
+  }, [factory]);
+  const exportBackup = () => {
+    downloadBackup(factory);
+    setNotice("Backup da fábrica exportado.");
+  };
+
   const addBuilding = (type) => select(actions.addBuilding(type));
   const addSurface = (kind) => {
     const view = flyRef?.current?.view();
@@ -99,6 +120,8 @@ export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack
         onAddBuilding={addBuilding}
         onAddSurface={addSurface}
         onStartRoad={road.start}
+        onRestoreDefault={restoreDefault}
+        onExportBackup={exportBackup}
         query={search.query}
         onQuery={search.changeQuery}
         searchResults={search.searchResults}
@@ -164,7 +187,7 @@ export default function SiteScreen({ store, notice, setNotice, viewRef, cameBack
               <Warehouse size={13} /> Prédios da fábrica
             </span>
             {factory.buildings.map((b) => (
-              <button key={b.id} className="log-yard-row" onClick={() => setSelected(b.id)}>
+              <button key={b.id} className="log-yard-row" title={b.name || "Sem nome"} onClick={() => setSelected(b.id)}>
                 <span className="log-code">{b.id}</span>
                 <span className="log-yard-row-name">{b.name || "Sem nome"}</span>
                 <small>

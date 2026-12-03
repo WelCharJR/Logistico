@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizeSurface, sanitizeSurfaces, surfacesOf, MAX_SURFACES, ROAD, SURFACE_MIN } from "./surfaces.js";
+import { sanitizeSurface, sanitizeSurfaces, surfacesOf, SURFACE_LAYERS, MAX_SURFACES, ROAD, SURFACE_MIN } from "./surfaces.js";
 
 test("rua: pontos na grade, repetidos tirados, closed exige 3 pontos, largura presa", () => {
   const r = sanitizeSurface({ kind: "road", points: [[0.4, 0], [0.4, 0], [10.6, 0]], closed: true, width: 50 });
@@ -12,10 +12,10 @@ test("rua: pontos na grade, repetidos tirados, closed exige 3 pontos, largura pr
   assert.equal(sanitizeSurface({ kind: "road", points: [[0, 0], [0.2, 0.1]] }), null);
   assert.equal(sanitizeSurface({ kind: "road", points: [[0, 0], [NaN, 3]] }), null);
 });
-test("retângulos: pista até 3500×60, demais até 800×800, mínimo 4", () => {
+test("retângulos: pista até 5000×60, demais até 800×800, mínimo 4", () => {
   const base = { x: 1, z: 2, rotation: 5 };
   const a = sanitizeSurface({ ...base, kind: "runway", width: 9999, depth: 999 });
-  assert.deepEqual([a.width, a.depth], [3500, 60]);
+  assert.deepEqual([a.width, a.depth], [5000, 60]);
   const b = sanitizeSurface({ ...base, kind: "pavement", width: 9999, depth: 1 });
   assert.deepEqual([b.width, b.depth], [800, SURFACE_MIN]);
   assert.deepEqual(sanitizeSurface({ ...base, kind: "taxiway" }).width, 300);
@@ -36,4 +36,18 @@ test("mais de 500 peças: excesso descartado e contado; id repetido ou ausente g
 test("surfacesOf tolera fábrica sem site.surfaces", () => {
   assert.deepEqual(surfacesOf({ site: { ground: "grass" } }), []);
   assert.deepEqual(surfacesOf({ site: { surfaces: [1] } }), [1]);
+});
+test("pista e pista de terra até 5000×60; ponto de ônibus até 800×800", () => {
+  const base = { x: 0, z: 0, rotation: 0 };
+  for (const kind of ["runway", "dirt_runway"]) {
+    const s = sanitizeSurface({ ...base, kind, width: 9999, depth: 999 });
+    assert.deepEqual([s.width, s.depth], [5000, 60]);
+  }
+  assert.deepEqual(sanitizeSurface({ ...base, kind: "dirt_runway" }).width, 1800);
+  const bus = sanitizeSurface({ ...base, kind: "bus_stop" });
+  assert.deepEqual([bus.width, bus.depth], [40, 15]);
+  assert.deepEqual(sanitizeSurface({ ...base, kind: "bus_stop", width: 9999, depth: 9999 }).width, 800);
+});
+test("SURFACE_LAYERS: pista de terra e ponto de ônibus na camada da pista", () => {
+  assert.deepEqual(SURFACE_LAYERS, [["pavement", "parking"], ["runway", "taxiway", "dirt_runway", "bus_stop"], ["road"]]);
 });

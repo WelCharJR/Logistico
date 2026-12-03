@@ -1,7 +1,9 @@
 // Conjunto de teste do pátio com os prédios novos e o terreno (só em desenvolvimento): parte da
 // fábrica de 10 hangares (?data=factory) e acrescenta um prédio de cada tipo novo e uma peça de
-// cada tipo de terreno. É o conjunto da medição de chamadas de desenho (teto: base + 20).
+// cada tipo de terreno. É o conjunto da medição de chamadas de desenho (teto: base + 20 na etapa 1,
+// mais 3 por tipo da planta na etapa 2).
 import { makeBuilding } from "../domain/factory/buildingTypes.js";
+import { gaviaoPeixotoFactory } from "../domain/demo/gaviaoPeixoto.js";
 
 // Fileira em z = −90, da esquerda para a direita, com 20 m entre um prédio e o outro.
 const ROW = [
@@ -11,6 +13,11 @@ const ROW = [
   ["servicos", "Centro de serviços 1"],
   ["escritorio", "Escritório 1"],
   ["predio", "Prédio 1"],
+  ["pintura", "Pintura 1"],
+  ["fabrica_moveis", "Fábrica de móveis 1"],
+  ["subestacao", "Subestação 1"],
+  ["monumento", "Monumento 1"],
+  ["cobertura", "Cobertura 1"],
 ];
 
 // Anel de 8 pontos (rotatória) de raio ~20 m em volta de (cx, cz), na grade de 1 m.
@@ -33,6 +40,8 @@ export function factoryTerrain(base) {
     { id: "S-04", kind: "taxiway", x: 440, z: 180, rotation: 90, width: 140, depth: 23 },
     { id: "S-05", kind: "pavement", x: 160, z: 140, rotation: 0, width: 300, depth: 40 },
     { id: "S-06", kind: "parking", x: -60, z: -90, rotation: 0, width: 40, depth: 30 },
+    { id: "S-07", kind: "bus_stop", x: -60, z: -56, rotation: 0, width: 40, depth: 15 },
+    { id: "S-08", kind: "dirt_runway", x: 160, z: 340, rotation: 0, width: 1800, depth: 30 },
   ];
   return { ...base, site: { ...base.site, surfaces }, buildings: [...base.buildings, ...others] };
 }
@@ -64,3 +73,6 @@ function warnIfNoTestModels() {
     })
     .catch(warn);
 }
+
+// Planta de Gavião Peixoto (?data=planta): mostra a planta sem tocar na fábrica salva.
+export const plantaDataset = () => gaviaoPeixotoFactory();

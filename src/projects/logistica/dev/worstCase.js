@@ -1,9 +1,10 @@
 // Dados de teste de estresse (só em desenvolvimento): o mesmo formato do layout salvo, com os
-// valores reais mais difíceis para a interface. Escolhidos por ?data=worst|empty|one|many|factory|factory-many|factory-terrain|factory-models na URL.
+// valores reais mais difíceis para a interface. Escolhidos por ?data=worst|empty|one|many|factory|factory-many|factory-terrain|factory-models|planta|demo na URL.
 import { makeSlots, normalizeLayout } from "../domain/hangar/layout.js";
 import { HALL_DEFAULT, hallBounds } from "../domain/hangar/hallSize.js";
 import { makeFactory, makeHangar } from "../domain/factory/factory.js";
-import { factoryModels, factoryTerrain } from "./siteDatasets.js";
+import { factoryModels, factoryTerrain, plantaDataset } from "./siteDatasets.js";
+import { demoFactory } from "../domain/demo/demoFactory.js";
 
 const DAY = 86400000;
 const rect = (x0, z0, x1, z1) => [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
@@ -81,7 +82,7 @@ function factoryMany() {
   return makeFactory([big, small]);
 }
 
-export const DEV_DATASETS = { worst: "Pior caso", empty: "Vazio", one: "Um", many: "Muitos", factory: "Fábrica", "factory-many": "Fábrica cheia", "factory-terrain": "Fábrica com terreno", "factory-models": "Fábrica com modelos de teste" };
+export const DEV_DATASETS = { worst: "Pior caso", empty: "Vazio", one: "Um", many: "Muitos", factory: "Fábrica", "factory-many": "Fábrica cheia", "factory-terrain": "Fábrica com terreno", "factory-models": "Fábrica com modelos de teste", planta: "Planta de Gavião Peixoto", demo: "Demonstração de 2 hangares" };
 const BUILD = { worst, empty, one, many };
 
 // Conjunto pedido na URL (?data=...) ou null. Nunca em produção.
@@ -93,5 +94,7 @@ export function devDataset() {
   if (key === "factory-many") return { key, factory: factoryMany() };
   if (key === "factory-terrain") return { key, factory: factoryTerrain(factory10()) }; // dev/siteDatasets.js
   if (key === "factory-models") return { key, factory: factoryModels(factory10()) };
+  if (key === "planta") return { key, factory: plantaDataset() };
+  if (key === "demo") return { key, factory: demoFactory() }; // a fábrica da primeira abertura antes da planta
   return BUILD[key] ? { key, layout: BUILD[key]() } : null;
 }

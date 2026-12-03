@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as THREE from "three";
 import { TERRAIN_Y, buildTerrainGeometry } from "./terrainGeometry.js";
 
 const tris = (g) => {
@@ -99,5 +100,42 @@ test("giro segue a convenção de footprint", () => {
   const { min, max } = g.boundingBox;
   assert.ok(Math.abs(max.x - min.x - 4) < 1e-6);
   assert.ok(Math.abs(max.z - min.z - 40) < 1e-6);
+  g.dispose();
+});
+
+test("terreno: pista de terra e ponto de ônibus em y 0,01, sem piscar com o pavimento", () => {
+  assert.equal(TERRAIN_Y.dirt_runway, 0.01);
+  assert.equal(TERRAIN_Y.bus_stop, 0.01);
+  // pista de terra sozinha: só a base (2 triângulos), sem marcação, cor de terra
+  const dirt = buildTerrainGeometry([{ id: "S-08", kind: "dirt_runway", x: 0, z: 0, rotation: 0, width: 1800, depth: 30 }]);
+  const dt = tris(dirt);
+  assert.equal(dt.length, 2);
+  for (const t of dt) assert.ok(Math.abs(t.y - 0.01) < 1e-9);
+  const c = dirt.attributes.color.array;
+  const earth = new THREE.Color("#b5774a");
+  assert.ok(Math.hypot(c[0] - earth.r, c[1] - earth.g, c[2] - earth.b) < 1e-6, "cor de terra");
+  dirt.dispose();
+  // ponto de ônibus sobre o pavimento: base em 0,01 acima do pavimento, marcações amarelas em 0,015
+  const list = [
+    { id: "S-07", kind: "bus_stop", x: 0, z: 0, rotation: 0, width: 40, depth: 15 },
+    { id: "S-05", kind: "pavement", x: 0, z: 0, rotation: 0, width: 60, depth: 40 },
+    { id: "S-08", kind: "dirt_runway", x: 0, z: 100, rotation: 0, width: 1800, depth: 30 },
+  ];
+  const g = buildTerrainGeometry(list);
+  const all = tris(g);
+  for (let i = 1; i < all.length; i++) assert.ok(all[i].y >= all[i - 1].y - 1e-9, `triângulo ${i} fora de ordem`);
+  const ys = all.map((t) => Math.round(t.y * 1000));
+  assert.equal(ys.filter((y) => y === 0).length, 2, "pavimento");
+  assert.equal(ys.filter((y) => y === 10).length, 4, "pista de terra e ponto de ônibus");
+  const marks = all.filter((t) => Math.round(t.y * 1000) === 15);
+  // faixa longitudinal + linhas a cada 15 m (x = -20, -5, 10) = 4 retângulos
+  assert.equal(marks.length, 4 * 2);
+  // tudo amarelo e na faixa a 3,5 m da borda +z (z de 4 a 7,5)
+  const col = g.attributes.color.array;
+  for (const t of marks) {
+    assert.ok(t.z > 7.5 - 3.5 - 0.3 && t.z < 7.5, `marca em z ${t.z}`);
+    const [r, gg, b] = [col[t.i * 9], col[t.i * 9 + 1], col[t.i * 9 + 2]];
+    assert.ok(r > 0.6 && gg > 0.3 && b < 0.2, "amarela");
+  }
   g.dispose();
 });

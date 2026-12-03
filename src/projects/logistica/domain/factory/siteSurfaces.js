@@ -1,7 +1,7 @@
 // Regras puras das peças de terreno: criar, mover, editar, apagar e achar a peça sob um ponto.
 import { nextSurfaceId } from "./ids.js";
 import { snapPose } from "./site.js";
-import { MAX_SURFACES, SURFACE_KINDS, sanitizeSurface, surfacesOf } from "./surfaces.js";
+import { MAX_SURFACES, SURFACE_KINDS, SURFACE_LAYERS, sanitizeSurface, surfacesOf } from "./surfaces.js";
 
 const withSurfaces = (factory, surfaces) => ({ ...factory, site: { ...factory.site, surfaces } });
 const replace = (factory, id, s) => withSurfaces(factory, surfacesOf(factory).map((o) => (o.id === id ? s : o)));
@@ -82,12 +82,10 @@ function inRect(s, { x, z }) {
   return Math.abs(dx * c - dz * n) <= s.width / 2 && Math.abs(dx * n + dz * c) <= s.depth / 2;
 }
 
-const LAYERS = [["road"], ["runway", "taxiway"], ["pavement", "parking"]];
-
-// Ruas primeiro, depois pista/taxiway, por último pavimento/estacionamento; em cada camada ganha a última da lista.
+// Ruas primeiro, depois pista/taxiway/pista de terra/ponto de ônibus, por último pavimento/estacionamento; em cada camada ganha a última da lista.
 export function surfaceAt(factory, pt) {
   const list = surfacesOf(factory);
-  for (const kinds of LAYERS) {
+  for (const kinds of [...SURFACE_LAYERS].reverse()) {
     for (let i = list.length - 1; i >= 0; i--) {
       const s = list[i];
       if (kinds.includes(s.kind) && (isRoad(s) ? onRoad(s, pt) : inRect(s, pt))) return s.id;

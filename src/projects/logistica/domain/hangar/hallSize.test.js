@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HALL_DEFAULT, hallBounds, hangarDoorWidth, minHallFor, sanitizeHall, wallCutaway } from "./hallSize.js";
+import { HALL_DEFAULT, HALL_LIMITS, hallBounds, hangarDoorWidth, minHallFor, sanitizeHall, wallCutaway } from "./hallSize.js";
 
 test("docas: só duas, uma em cada lado do letreiro, no fundo", () => {
   for (const width of [40, 60, 100, 160]) {
@@ -40,7 +40,7 @@ test("sanitizeHall e minHallFor", () => {
   // sanitizeHall aceita só números dentro dos limites e arredonda para par
   {
     assert.deepEqual(sanitizeHall(undefined), HALL_DEFAULT);
-    assert.deepEqual(sanitizeHall({ width: "abc", depth: 9999 }), { width: HALL_DEFAULT.width, depth: 120 });
+    assert.deepEqual(sanitizeHall({ width: "abc", depth: 9999 }), { width: HALL_DEFAULT.width, depth: 200 });
     assert.deepEqual(sanitizeHall({ width: 81, depth: 10 }), { width: 82, depth: 30 });
   }
   // minHallFor cobre kanbans, áreas e caminhos
@@ -65,4 +65,9 @@ test("docas e portões configuráveis: 0, 1 ou 2 docas; 1 doca fica à direita",
   assert.deepEqual(hallBounds(HALL_DEFAULT).gates, { start: true, end: true });
   assert.deepEqual(hallBounds(HALL_DEFAULT, { gates: { start: false, end: true } }).gates, { start: false, end: true });
   assert.deepEqual(hallBounds(HALL_DEFAULT, { gates: { end: false } }).gates, { start: true, end: false });
+});
+
+test("HALL_LIMITS 300×200: sanitizeHall prende em 300 e 200", () => {
+  assert.deepEqual(HALL_LIMITS, { width: [40, 300], depth: [30, 200] });
+  assert.deepEqual(sanitizeHall({ width: 9999, depth: 9999 }), { width: 300, depth: 200 });
 });

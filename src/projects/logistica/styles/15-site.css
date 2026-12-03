@@ -48,3 +48,11 @@
 .log-surface-title { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .log-switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .log-switch:disabled:hover { border-color: var(--line); }
+
+/* menu "Fábrica" do pátio: planta padrão e backup */
+.log-factory-pop { right: 0; transform-origin: top right; display: grid; gap: 10px; width: 320px; padding: 14px; }
+.log-factory-title { font-size: 13.5px; font-weight: 600; }
+.log-factory-pop p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.log-factory-actions { display: grid; gap: 8px; }
+.log-factory-actions .log-btn { justify-content: center; }
+@media (max-width: 760px) { .log-factory-pop { width: auto; } }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Boxes, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, Eye, Grid3x3, Layers, Moon, Navigation, Package, Plus, Ruler, SlidersHorizontal, Sun, SunMoon, TriangleAlert } from "lucide-react";
 import SearchBox from "./SearchBox.jsx";
 import SiteAddMenus from "../site/SiteAddMenus.jsx";
+import FactoryMenu from "../site/FactoryMenu.jsx";
 import { useDismiss } from "../common/useDismiss.js";
 
 const DAY = {
@@ -13,7 +14,8 @@ const DAY = {
 // Barra superior: marca e caminho, busca de material, mensagem de status, relógio e ações.
 // mode "site" (pátio): caminho "Fábrica · N hangares" (hangarCount conta só os hangares, não os
 // outros prédios), busca (na fábrica inteira) e os menus "+ Prédio" e "+ Terreno" (SiteAddMenus:
-// onAddBuilding(type), onAddSurface(kind), onStartRoad()).
+// onAddBuilding(type), onAddSurface(kind), onStartRoad()), antes deles o menu "Fábrica"
+// (FactoryMenu: onRestoreDefault(), onExportBackup()).
 // mode "hangar": caminho "Fábrica › H-01 Nome" (building = { id, name }); "Fábrica" chama onGoSite.
 export default function TopBar({
   mode = "hangar",
@@ -23,6 +25,8 @@ export default function TopBar({
   onAddBuilding = () => {},
   onAddSurface = () => {},
   onStartRoad = () => {},
+  onRestoreDefault = () => {},
+  onExportBackup = () => {},
   query,
   onQuery,
   searchResults,
@@ -126,6 +130,7 @@ export default function TopBar({
 
       {site ? (
         <div className="log-actions">
+          <FactoryMenu onRestoreDefault={onRestoreDefault} onExportBackup={onExportBackup} />
           <SiteAddMenus onAddBuilding={onAddBuilding} onAddSurface={onAddSurface} onStartRoad={onStartRoad} />
         </div>
       ) : (

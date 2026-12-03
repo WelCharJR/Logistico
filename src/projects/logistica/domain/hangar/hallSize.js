@@ -1,6 +1,6 @@
 // Tamanho do galpão: valores padrão, limites, predefinições e geometria derivada (bordas e docas).
 export const HALL_DEFAULT = { width: 60, depth: 44 };
-export const HALL_LIMITS = { width: [40, 160], depth: [30, 120] };
+export const HALL_LIMITS = { width: [40, 300], depth: [30, 200] };
 export const HALL_PRESETS = [
   { label: "Compacto", width: 60, depth: 44 },
   { label: "Médio", width: 80, depth: 56 },

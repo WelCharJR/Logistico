@@ -1,17 +1,20 @@
 import * as THREE from "three";
 import { COLORS } from "../core/theme.js";
+import { SURFACE_LAYERS } from "../../domain/factory/surfaces.js";
 
 // Terreno do pátio numa geometria só (sem índice): cada peça vira triângulos com a cor por vértice.
 // O material do terreno não grava profundidade, então quem fica por cima é quem vem depois na lista:
-// pavimento e estacionamento, pista e taxiway, ruas, cada camada seguida das próprias marcações
+// pavimento e estacionamento, pistas, taxiway e ponto de ônibus, ruas (SURFACE_LAYERS), cada camada seguida das próprias marcações
 // (assim uma rua que cruza a pista cobre a faixa central dela).
-export const TERRAIN_Y = { pavement: 0, parking: 0, runway: 0.01, taxiway: 0.01, road: 0.02, mark: 0.005 };
+export const TERRAIN_Y = { pavement: 0, parking: 0, runway: 0.01, taxiway: 0.01, dirt_runway: 0.01, bus_stop: 0.01, road: 0.02, mark: 0.005 };
 
 const COLOR = {
   pavement: "#c3c7ce",
   parking: "#5d636d",
   runway: "#41464f",
   taxiway: "#565c66",
+  dirt_runway: "#b5774a",
+  bus_stop: "#d3d6dc",
   road: "#4b5059",
   white: "#f2f4f7",
   yellow: COLORS.yellow,
@@ -19,7 +22,6 @@ const COLOR = {
 const SELECT = new THREE.Color(COLORS.blue);
 const SELECT_MIX = 0.45;
 const DISC_SIDES = 12;
-const LAYERS = [["pavement", "parking"], ["runway", "taxiway"], ["road"]];
 
 // Acumula triângulos virados para cima (normal +y), corrigindo a ordem dos vértices se preciso.
 function sink() {
@@ -64,8 +66,22 @@ function dashes(out, at, a, b, zc, w, on, off, y, color) {
   for (let x = a; x + on <= b + 1e-9; x += on + off) rectIn(out, at, x, zc - w / 2, x + on, zc + w / 2, y, color);
 }
 
+// Ponto de ônibus: faixa amarela ao longo do x local a 3,5 m da borda +z e, entre ela e a borda,
+// linhas transversais a cada 15 m (as vagas dos ônibus).
+function busStopMarks(out, s, y, selected) {
+  const at = placer(s);
+  const yellow = tint(COLOR.yellow, selected);
+  const w = 0.2;
+  const L = s.width / 2;
+  const edge = s.depth / 2;
+  const z0 = edge - 3.5;
+  rectIn(out, at, -L, z0 - w / 2, L, z0 + w / 2, y, yellow);
+  for (let x = -L; x <= L - w + 1e-9; x += 15) rectIn(out, at, x, z0 + w / 2, x + w, edge, y, yellow);
+}
+
 function rectMarks(out, s, selected) {
   const y = TERRAIN_Y[s.kind] + TERRAIN_Y.mark;
+  if (s.kind === "bus_stop") return busStopMarks(out, s, y, selected);
   // eixo longo da peça vira o x local de trabalho
   const long = s.width >= s.depth;
   const L = long ? s.width : s.depth;
@@ -151,7 +167,7 @@ function roadMarks(out, s, selected) {
 export function buildTerrainGeometry(surfaces, { selectedId } = {}) {
   const out = sink();
   const list = Array.isArray(surfaces) ? surfaces : [];
-  for (const kinds of LAYERS) {
+  for (const kinds of SURFACE_LAYERS) {
     const layer = list.filter((s) => kinds.includes(s.kind));
     const isRoad = kinds[0] === "road";
     for (const s of layer) (isRoad ? roadBase : rectBase)(out, s, s.id === selectedId);

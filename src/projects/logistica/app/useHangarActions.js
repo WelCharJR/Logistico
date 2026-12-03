@@ -1,6 +1,7 @@
 import { emptySlots } from "../domain/hangar/layout.js";
 import { hallBounds } from "../domain/hangar/hallSize.js";
-import { makeBackup, readBackup } from "../domain/factory/backup.js";
+import { readBackup } from "../domain/factory/backup.js";
+import { downloadBackup } from "./backupFile.js";
 import { demoStock } from "../domain/stock/stock.js";
 import { demoHangar } from "../domain/demo/demoContents.js";
 import { demoAreas } from "../domain/demo/demoAreas.js";
@@ -42,14 +43,7 @@ export function useHangarActions({
     setLayout((p) => ({ ...p, kanbans: p.kanbans.map((k) => k.id === id ? { ...k, rotation: ((k.rotation || 0) + delta + 360) % 360 } : k) }));
   };
   const exportBackup = () => {
-    const now = new Date();
-    const backup = makeBackup(factory, now);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "backup-fabrica-" + now.toISOString().slice(0, 10) + ".json";
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadBackup(factory);
     setNotice("Backup da fábrica exportado.");
   };
   const importBackup = async (file) => {

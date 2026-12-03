@@ -57,7 +57,7 @@ continuam passando.
 
 Imagens em `/home/claude/tools/gpx/`: `visao-geral.png` (Google Maps, visão geral),
 `visao-geral-numerada.png` (mesma, com os números 1–21), `perto-norte.png`, `perto-centro.png`,
-`perto-sul.png` (aproximações). Escala pela pista principal: 4.967 m de comprimento, 45 m de largura,
+`perto-sul.png` (aproximações), `pista-de-terra.png` (sul do aeródromo, com a pista de terra), `pista-completa.png` (pista principal inteira). Escala pela pista principal: 4.967 m de comprimento, 45 m de largura,
 cabeceiras 02R/20L, orientação aproximadamente norte–sul. Existe também uma pista de terra de 1.800 m
 (02L/20R). Erro aceitável: cerca de 10 m em posição e tamanho.
 
@@ -124,7 +124,8 @@ malha por tipo, ou tirar a sombra de peças pequenas (monumentos, coberturas). A
 
 ## Decisões tomadas na revisão do design (chamadas do Claude, o Wel pode corrigir)
 
-- **Escala:** calibrar em `perto-sul.png` pelos aviões estacionados no pátio 16. Os dois de baixo são
+- **Escala:** a régua principal é a pista inteira em `pista-completa.png` (ver abaixo). Nas imagens de
+  perto, calibrar em `perto-sul.png` pelos aviões estacionados no pátio 16. Os dois de baixo são
   KC-390 (comprimento 35,2 m, envergadura 35,05 m); os de cima são jatos comerciais. Conferir com a
   largura da pista (45 m) e entre as imagens por prédios que aparecem em mais de uma. Anotar no relatório
   a escala usada em cada imagem (m/px).
@@ -148,8 +149,16 @@ malha por tipo, ou tirar a sombra de peças pequenas (monumentos, coberturas). A
   `S-NN`. O primeiro hangar da lista não precisa ser o aberto (o app abre no pátio).
 - **`demoFactory()`:** continua existindo como conjunto de desenvolvimento (`?data=demo`) e nos testes que
   a usam; só deixa de ser a fábrica da primeira abertura.
-- **Pista:** posição em x pela imagem; em z, centrada na faixa dos prédios. A pista de terra só entra se
-  aparecer nas imagens; o tipo existe de qualquer forma.
+- **Pista principal (mostrada inteira pelo Wel em `pista-completa.png`):** a imagem mostra os 4.967 m de
+  ponta a ponta, então serve de régua principal da visão geral (m/px = 4967 / comprimento da pista em px).
+  Os prédios ficam junto do terço norte da pista; a pista se estende bem ao sul deles. A posição em z da
+  pista sai dessa imagem, não do centro dos prédios. A área de giro no meio da pista (ligação a oeste) e a
+  estrada à direita, que acompanha o aeródromo, também aparecem nela.
+- **Pista de terra (mostrada pelo Wel em `pista-de-terra.png`):** paralela à pista principal, do lado
+  oeste (do outro lado em relação aos prédios), 1.800 m, com a ligação de terra que sai da ponta sul e vai
+  até a cabeceira da pista principal. Entra como `dirt_runway`; a ligação como rua de terra (`dirt_runway`
+  estreito ou rua). Os caminhos de terra a leste da pista, perto do Centro de Serviços, também entram como
+  terreno de terra. A imagem também mostra a ponta sul da pista principal com a área de giro.
 - **Orçamento:** primeiro juntar cascas que não são hangar numa malha por tipo; depois tirar sombra de
   peças pequenas (monumento, cobertura, subestação); por último juntar peças de pavimento vizinhas.
 - **Ruas:** estrada à direita com 12 m; ruas internas pela imagem (8 a 10 m). Sobreposição de ruas é

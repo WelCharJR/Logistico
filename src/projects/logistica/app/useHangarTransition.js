@@ -23,6 +23,7 @@ const reducedMotion = () => typeof window.matchMedia === "function" && window.ma
 //   visit(id): entrar vindo de qualquer lugar (busca): do pátio é enter; de outro hangar, sai
 //     (leave) e entra quando o pátio aparece. No mesmo hangar, não faz nada (devolve false).
 //   enter, hop e visit só valem para hangares: com outro prédio não fazem nada e devolvem false.
+//   forget(): esquece o hangar guardado (a fábrica foi trocada inteira).
 //   hangarId: o HangarScreen que fica montado (visível no hangar, escondido no pátio); null = nenhum.
 // Com prefers-reduced-motion, troca direto.
 export function useHangarTransition({ store, siteViewRef }) {
@@ -143,5 +144,12 @@ export function useHangarTransition({ store, siteViewRef }) {
   // escondido no começo do voo (o anterior sai).
   const entering = flight?.kind === "entering" ? flight.id : null;
   const shown = entering || (staleRef.current ? null : lastRef.current);
-  return { phase, enter, leave, hop, visit, hangarId: shown && shown === store.activeId ? shown : null, refs };
+  // Fábrica trocada inteira (restaurar a planta): o hangar guardado sai (o HangarScreen escondido
+  // desmonta no próximo render) e a próxima entrada monta de novo.
+  const forget = () => {
+    lastRef.current = null;
+    lastShellRef.current = null;
+    staleRef.current = false;
+  };
+  return { phase, enter, leave, hop, visit, forget, hangarId: shown && shown === store.activeId ? shown : null, refs };
 }

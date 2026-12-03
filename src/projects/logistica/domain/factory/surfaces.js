@@ -5,11 +5,16 @@ export const ROAD = { min: 4, max: 30, width: 8 };
 export const MAX_SURFACES = 500;
 export const SURFACE_KINDS = {
   road: { label: "Rua" },
-  runway: { label: "Pista", size: [1000, 45], max: [3500, 60] },
+  runway: { label: "Pista", size: [1000, 45], max: [5000, 60] },
   taxiway: { label: "Taxiway", size: [300, 23], max: [800, 800] },
   pavement: { label: "Pavimento", size: [60, 40], max: [800, 800] },
   parking: { label: "Estacionamento", size: [40, 30], max: [800, 800] },
+  bus_stop: { label: "Ponto de ônibus", size: [40, 15], max: [800, 800] },
+  dirt_runway: { label: "Pista de terra", size: [1800, 30], max: [5000, 60] },
 };
+
+// Camadas do terreno, de baixo para cima (desenho e surfaceAt).
+export const SURFACE_LAYERS = [["pavement", "parking"], ["runway", "taxiway", "dirt_runway", "bus_stop"], ["road"]];
 
 export const surfacesOf = (factory) => factory?.site?.surfaces ?? [];
 

@@ -6,12 +6,13 @@ import { useLayoutStore } from "./useLayoutStore.js";
 import { useHangarTransition } from "./useHangarTransition.js";
 import HangarScreen from "./HangarScreen.jsx";
 import SiteScreen from "./SiteScreen.jsx";
+import { gaviaoPeixotoFactory } from "../domain/demo/gaviaoPeixoto.js";
 
 // Raiz do app: fábrica salva (useLayoutStore), mensagem da barra de cima e a tela do modo atual
 // (pátio ou hangar), com o voo entre elas (useHangarTransition). O último hangar visitado fica
 // montado e escondido enquanto o pátio está na tela; outro hangar é outra tela (key).
 export default function Logistica() {
-  // ?data=worst|empty|one|many|factory|factory-many (só em desenvolvimento): dados de teste no lugar do layout salvo
+  // ?data=worst|empty|one|many|factory|factory-many|planta|demo… (só em desenvolvimento): dados de teste no lugar do layout salvo
   const [devData] = useState(devDataset);
   const [notice, setNotice] = useState("");
   const store = useLayoutStore({ devData, setNotice });
@@ -28,6 +29,12 @@ export default function Logistica() {
     pickRef.current = pick;
     if (!transition.visit(pick.buildingId)) pickRef.current = null; // não entrou: o pedido não fica para depois
   };
+  // "Restaurar planta padrão" (menu Fábrica do pátio): o hangar guardado sai e a fábrica inteira
+  // vira a planta, com os históricos zerados (como restaurar um backup).
+  const restoreDefault = () => {
+    transition.forget();
+    store.replaceFactory(gaviaoPeixotoFactory());
+  };
   const onSite = phase === "site" || phase === "entering";
   const flying = phase === "entering" || phase === "leaving";
   return (
@@ -43,6 +50,7 @@ export default function Logistica() {
           flying={flying}
           onEnter={transition.enter}
           onGoToBox={goToBox}
+          onRestoreDefault={restoreDefault}
           flyRef={refs.flyRef}
           returnRef={refs.returnRef}
         />

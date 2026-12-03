@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SITE, footprint, overlaps, snapPose, canPlace, moveBuilding, addHangar, addBuilding, updateBuilding, removeBuilding, siteBounds, buildingBounds, restoreSite, restoreSiteChecked } from "./site.js";
 import { makeHangar, makeFactory, layoutOf } from "./factory.js";
+import { makeBuilding } from "./buildingTypes.js";
 import { addSurface, addRoad } from "./siteSurfaces.js";
 import { minHallFor } from "../hangar/hallSize.js";
 
@@ -237,4 +238,27 @@ test("siteBounds inclui a pista; buildingBounds não", () => {
   const wide = { ...factory, site: { ...factory.site, surfaces: [{ ...factory.site.surfaces[0], width: 3500 }] } };
   assert.ok(siteBounds(wide).maxX >= 3750 + SITE.margin);
   assert.deepEqual(buildingBounds(wide), siteBounds(base));
+});
+
+test("mesmo grupo encosta; grupo diferente ou sem grupo precisa de 6 m", () => {
+  const mk = (g1, g2) => {
+    const a = { ...hangar("H-01", 0, 0), ...(g1 ? { group: g1 } : {}) };
+    const b = { ...makeBuilding("predio", { id: "P-01", name: "P", width: 60, depth: 44, group: g2 }), x: 60, z: 0 };
+    return makeFactory([a, { ...b, x: 100, z: 0 }]);
+  };
+  const to = (f) => moveBuilding(f, "P-01", { x: 60, z: 0 });
+  assert.ok(to(mk("A", "A")));
+  assert.equal(to(mk("A", "B")), null);
+  assert.equal(to(mk("A", undefined)), null);
+  assert.equal(to(mk(undefined, undefined)), null);
+});
+
+test("restoreSiteChecked não recusa a foto por pares do mesmo grupo", () => {
+  const a = { ...hangar("H-01", 0, 0), group: "A" };
+  const b = { ...makeBuilding("predio", { id: "P-01", name: "P", width: 60, depth: 44, group: "A" }), x: 60, z: 0 };
+  const apart = makeFactory([a, { ...b, x: 100 }]);
+  const snap = makeFactory([a, b]);
+  assert.ok(restoreSiteChecked(snap, apart));
+  const ungrouped = makeFactory([a, { ...b, group: undefined }]);
+  assert.equal(restoreSiteChecked(ungrouped, apart), null);
 });

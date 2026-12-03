@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { KEY, FACTORY_KEY } from "../domain/constants.js";
 import { initialLayout } from "../domain/hangar/layout.js";
 import { makeFactory, makeHangar, migrateV1 } from "../domain/factory/factory.js";
+import { hangarsOf } from "../domain/factory/buildingTypes.js";
+import { demoFactory } from "../domain/demo/demoFactory.js";
+import { gaviaoPeixotoFactory } from "../domain/demo/gaviaoPeixoto.js";
 import { loadFactory, saveFactory, STORAGE_WARN_CHARS } from "./factoryStorage.js";
 
 const fakeStorage = (init = {}) => {
@@ -11,11 +14,23 @@ const fakeStorage = (init = {}) => {
 };
 const v1 = { ...initialLayout, kanbans: initialLayout.kanbans.slice(0, 1) };
 
-test("sem nada salvo: fábrica nova com o hangar de exemplo", () => {
-  const { factory, source } = loadFactory(fakeStorage());
-  assert.equal(source, "new");
-  assert.equal(factory.buildings[0].id, "H-01");
-  assert.equal(factory.buildings[0].content.kanbans.length, 3);
+test("sem nada salvo, ou com dado inválido: a planta de Gavião Peixoto", () => {
+  for (const storage of [fakeStorage(), fakeStorage({ [FACTORY_KEY]: "{quebrado" }), fakeStorage({ [FACTORY_KEY]: JSON.stringify({ version: 2, buildings: [] }) }), null]) {
+    const { factory, source } = loadFactory(storage);
+    assert.equal(source, "new");
+    assert.equal(hangarsOf(factory).length, 6);
+    assert.ok(hangarsOf(factory).some((h) => h.name === "G-1350 Logística"));
+  }
+});
+
+test("fábrica salva continua a dela (a demonstração de 2 hangares não vira planta)", () => {
+  const { factory, source } = loadFactory(fakeStorage({ [FACTORY_KEY]: JSON.stringify(demoFactory()) }));
+  assert.equal(source, "v2");
+  assert.deepEqual(factory.buildings.map((b) => b.id), ["H-01", "H-02"]);
+});
+
+test("planta guardada fica abaixo do aviso de armazenamento", () => {
+  assert.ok(JSON.stringify(gaviaoPeixotoFactory()).length < STORAGE_WARN_CHARS);
 });
 
 test("só v1 salvo: converte em H-01", () => {

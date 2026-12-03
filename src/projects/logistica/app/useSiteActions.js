@@ -13,8 +13,8 @@ export const SITE_NOTICES = {
   ring: "O anel precisa de pelo menos 3 pontos.",
 };
 
-// "Pista criada", "Pavimento criado": o aviso concorda com o tipo.
-const FEMININE = new Set(["runway", "taxiway"]);
+// "Pista criada", "Pavimento criado", "Cobertura 1 criada": o aviso concorda com o tipo.
+const FEMININE = new Set(["runway", "taxiway", "dirt_runway", "pintura", "fabrica_moveis", "subestacao", "cobertura"]);
 
 // Ações do pátio: cada uma usa as regras de domain/factory/site.js e grava pelo applySite (que
 // registra o passo no histórico do pátio). Quando a regra recusa (null), mostra o aviso.
@@ -34,7 +34,7 @@ export function useSiteActions({ factory, applySite, setNotice }) {
   const addBuilding = (type = "hangar") => {
     const { factory: next, id } = addBuildingTo(factory, type);
     applySite(next);
-    setNotice(`${next.buildings.find((b) => b.id === id).name} criado no pátio. Arraste para posicionar.`);
+    setNotice(`${next.buildings.find((b) => b.id === id).name} ${FEMININE.has(type) ? "criada" : "criado"} no pátio. Arraste para posicionar.`);
     return id;
   };
 

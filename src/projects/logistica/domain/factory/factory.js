@@ -1,13 +1,14 @@
 import { normalizeLayout } from "../hangar/layout.js";
 import { sanitizeHall } from "../hangar/hallSize.js";
 import { nextBuildingId } from "./ids.js";
-import { BUILDING_TYPES, isHangar, makeBuilding, typeOf } from "./buildingTypes.js";
+import { BUILDING_TYPES, groupOf, isHangar, makeBuilding, typeOf } from "./buildingTypes.js";
 import { sanitizeSurfaces } from "./surfaces.js";
 
-export function makeHangar(layout, { id = "H-01", name = "Hangar 1", x = 0, z = 0, rotation = 0 } = {}) {
+export function makeHangar(layout, { id = "H-01", name = "Hangar 1", x = 0, z = 0, rotation = 0, group } = {}) {
   const { hall, gates, docks, ...content } = layout;
   const { width, depth } = sanitizeHall(hall);
-  return { id, type: "hangar", name, x, z, rotation, width, depth, gates: { start: true, end: true }, docks: 2, model: null, content };
+  const g = groupOf(group);
+  return { id, type: "hangar", name, x, z, rotation, width, depth, gates: { start: true, end: true }, docks: 2, model: null, content, ...(g ? { group: g } : {}) };
 }
 
 export const layoutOf = (building) => ({
@@ -53,6 +54,7 @@ function sanitizeBuilding(b, id) {
     x: Number.isFinite(b.x) ? b.x : 0,
     z: Number.isFinite(b.z) ? b.z : 0,
     rotation: Number.isFinite(b.rotation) ? b.rotation : 0,
+    group: b.group,
   });
   return {
     ...base,
@@ -69,7 +71,7 @@ function sanitizeOther(b, id) {
   const num = (v) => (Number.isFinite(v) ? v : 0);
   const type = typeOf(b.type);
   const name = typeof b.name === "string" ? b.name : BUILDING_TYPES[type].label;
-  return makeBuilding(type, { id, name, x: num(b.x), z: num(b.z), rotation: num(b.rotation), width: b.width, depth: b.depth, height: b.height, model: modelOf(b.model) });
+  return makeBuilding(type, { id, name, x: num(b.x), z: num(b.z), rotation: num(b.rotation), width: b.width, depth: b.depth, height: b.height, model: modelOf(b.model), group: b.group });
 }
 
 // Devolve { factory, dropped } ou null (versão errada, ou nenhum hangar aproveitável).

@@ -55,7 +55,9 @@ export function snapPose({ x, z, rotation }, { free = false } = {}) {
 }
 
 const find = (factory, id) => factory.buildings.find((b) => b.id === id);
-const collides = (building, buildings) => buildings.some((o) => o.id !== building.id && overlaps(building, o));
+// Prédios do mesmo grupo (alas de um conjunto) podem encostar.
+export const sameGroup = (a, b) => !!a.group && a.group === b.group;
+const collides = (building, buildings) => buildings.some((o) => o.id !== building.id && !sameGroup(building, o) && overlaps(building, o));
 
 export function canPlace(factory, id, pose) {
   const b = find(factory, id);
@@ -162,7 +164,7 @@ export function restoreSite(snapshot, current) {
 
 const overlapPairs = (list) => {
   const pairs = new Set();
-  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (overlaps(list[i], list[j])) pairs.add([list[i].id, list[j].id].sort().join("|"));
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (!sameGroup(list[i], list[j]) && overlaps(list[i], list[j])) pairs.add([list[i].id, list[j].id].sort().join("|"));
   return pairs;
 };
 

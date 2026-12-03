@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Building2, ChevronDown, LandPlot, Plane, PlaneTakeoff, Plus, Route, SquareParking, Warehouse } from "lucide-react";
+import { Building2, Bus, ChevronDown, LandPlot, Mountain, Plane, PlaneTakeoff, Plus, Route, SquareParking, Warehouse } from "lucide-react";
 import { useDismiss } from "../common/useDismiss.js";
 import { BUILDING_TYPES } from "../../domain/factory/buildingTypes.js";
 import { SURFACE_KINDS } from "../../domain/factory/surfaces.js";
 
-const SURFACE_ICONS = { road: Route, runway: PlaneTakeoff, taxiway: Plane, pavement: LandPlot, parking: SquareParking };
+const SURFACE_ICONS = { road: Route, runway: PlaneTakeoff, taxiway: Plane, pavement: LandPlot, parking: SquareParking, bus_stop: Bus, dirt_runway: Mountain };
 const SURFACE_HINTS = { road: "clique ponto a ponto" };
 
 // Menu que abre abaixo do botão (log-pop log-menu): fecha com Esc, clique fora ou ao escolher.
